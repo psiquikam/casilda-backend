@@ -12,7 +12,6 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 
 import java.util.List;
-import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -21,27 +20,32 @@ import static org.mockito.Mockito.when;
 
 class DynamicEndpointAuthorizationManagerTest {
     @Test
-    void ultimaCitaReutilizaPermisosDeContactosYRechazaAccesoAnonimo() {
+    void ultimaCitaUsaPermisosDinamicosDeLaRutaSolicitada() {
         EndpointRepository endpoints = mock(EndpointRepository.class);
         EndpointRoleRepository roles = mock(EndpointRoleRepository.class);
         Endpoint endpoint = new Endpoint();
         endpoint.setId(1L);
-        endpoint.setPath("/solicitudes/acompanamiento/*/contactos");
+        endpoint.setPath("/solicitudes/acompanamiento/{id}/ultima-cita");
         endpoint.setHttpMethod("GET");
-        Rol profesional = new Rol(1, "PROFESIONAL");
         EndpointRole permiso = new EndpointRole();
-        permiso.setRol(profesional);
+        permiso.setRol(new Rol(1, "PROFESIONAL"));
         when(endpoints.findByActivoTrue()).thenReturn(List.of(endpoint));
         when(roles.findByEndpointId(1L)).thenReturn(List.of(permiso));
         var manager = new DynamicEndpointAuthorizationManager(endpoints, roles);
-        var contexto = new RequestAuthorizationContext(new MockHttpServletRequest(), Map.of("solicitudId", "50"));
-        var permitido = new UsernamePasswordAuthenticationToken("profesional", "x",
+        var request = new MockHttpServletRequest("GET", "/solicitudes/acompanamiento/50/ultima-cita");
+        var contexto = new RequestAuthorizationContext(request);
+        var profesional = new UsernamePasswordAuthenticationToken("profesional", "x",
                 List.of(new SimpleGrantedAuthority("ROLE_PROFESIONAL")));
-        var denegado = new UsernamePasswordAuthenticationToken("otro", "x",
+        var usuario = new UsernamePasswordAuthenticationToken("usuario", "x",
                 List.of(new SimpleGrantedAuthority("ROLE_USUARIO")));
 
-        assertTrue(manager.checkUltimaCita(() -> permitido, contexto).isGranted());
-        assertFalse(manager.checkUltimaCita(() -> denegado, contexto).isGranted());
-        assertFalse(manager.checkUltimaCita(() -> null, contexto).isGranted());
+        assertTrue(manager.check(() -> profesional, contexto).isGranted());
+        assertFalse(manager.check(() -> usuario, contexto).isGranted());
+        assertFalse(manager.check(() -> null, contexto).isGranted());
+
+        when(roles.findByEndpointId(1L)).thenReturn(List.of());
+        assertFalse(manager.check(() -> profesional, contexto).isGranted());
+        when(endpoints.findByActivoTrue()).thenReturn(List.of());
+        assertFalse(manager.check(() -> profesional, contexto).isGranted());
     }
 }

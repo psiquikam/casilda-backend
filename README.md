@@ -368,11 +368,15 @@ BD la ejecución de estos scripts sobre la base del entorno:
 3. `database/insert_lugares_entrevista_equipo_atencion.sql`
 4. `database/insert_relaciones_misionales_equipo_atencion.sql`
 5. `database/insert_modalidades_matriz_equipo_atencion.sql`
+6. `database/update_permisos_ultima_cita_equipo_atencion.sql`
 
 Los scripts agregan opciones y conservan los identificadores existentes; se
 pueden volver a ejecutar. El primero crea la tabla de clasificación de rutas si
 no existe, clasifica rutas internas y externas y añade la columna para describir
 «Otra». El cuarto añade las columnas del ámbito de ocurrencia.
+El último registra el endpoint de última cita y sus permisos para los roles del
+equipo de atención. El acceso sigue sujeto a las reglas de lectura de la
+solicitud y a los demás permisos coincidentes configurados en el entorno.
 
 `GET /maestros/rutas-internas` y `/maestros/rutas-externas` consultan las rutas
 clasificadas; para los servicios se reutiliza `GET /maestros/tipos-servicio`.

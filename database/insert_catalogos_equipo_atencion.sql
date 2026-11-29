@@ -7,6 +7,11 @@ CREATE TABLE IF NOT EXISTS rutaequipoatencion (
     tipo VARCHAR(10) NOT NULL,
     UNIQUE (idrutaactivacion, tipo)
 );
+ALTER TABLE rutaequipoatencion
+    ADD COLUMN IF NOT EXISTS created_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN IF NOT EXISTS modified_at TIMESTAMP WITH TIME ZONE,
+    ADD COLUMN IF NOT EXISTS created_by VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS modified_by VARCHAR(255);
 LOCK TABLE rutaactivacion IN SHARE ROW EXCLUSIVE MODE;
 ALTER TABLE rutaatencion ADD COLUMN IF NOT EXISTS cual VARCHAR(255);
 
@@ -28,15 +33,15 @@ SELECT (SELECT COALESCE(MAX(id), 0) FROM rutaactivacion) + ROW_NUMBER() OVER (OR
        codigo, nombre, true
 FROM pendientes;
 
-INSERT INTO rutaequipoatencion (idrutaactivacion, tipo)
-SELECT id, 'INTERNA' FROM rutaactivacion
+INSERT INTO rutaequipoatencion (idrutaactivacion, tipo, created_at, created_by)
+SELECT id, 'INTERNA', CURRENT_TIMESTAMP, 'MIGRACION_EQUIPO_ATENCION' FROM rutaactivacion
 WHERE codigo IN ('UAD_3_4', 'URC', 'SEGURIDAD_PERSONAS_BIENES',
                  'AMENAZA', 'PROTECCION_ACADEMICA', 'PROTECCION_LABORAL',
                  'otras-rutas-internas', 'NO_APLICA')
 ON CONFLICT (idrutaactivacion, tipo) DO NOTHING;
 
-INSERT INTO rutaequipoatencion (idrutaactivacion, tipo)
-SELECT id, 'EXTERNA' FROM rutaactivacion
+INSERT INTO rutaequipoatencion (idrutaactivacion, tipo, created_at, created_by)
+SELECT id, 'EXTERNA', CURRENT_TIMESTAMP, 'MIGRACION_EQUIPO_ATENCION' FROM rutaactivacion
 WHERE codigo IN ('EA_SALUD', 'EA_FISCALIA', 'EA_COMISARIA', 'EA_INSPECCION',
                  'EA_PROCURADURIA', 'otras-rutas-externas', 'NO_APLICA')
 ON CONFLICT (idrutaactivacion, tipo) DO NOTHING;

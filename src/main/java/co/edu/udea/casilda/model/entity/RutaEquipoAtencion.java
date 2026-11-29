@@ -17,7 +17,7 @@ import lombok.Setter;
 @Table(name = "rutaequipoatencion", uniqueConstraints = @UniqueConstraint(columnNames = {"idrutaactivacion", "tipo"}))
 @Getter
 @Setter
-public class RutaEquipoAtencion {
+public class RutaEquipoAtencion extends Auditable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;

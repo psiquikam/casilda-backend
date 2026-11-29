@@ -3,6 +3,10 @@ package co.edu.udea.casilda.integration;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.stream.Stream;
 
@@ -15,6 +19,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class DynamicEndpointAuthorizationIntegrationTest extends IntegrationTestBase {
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Test
+    @Transactional
+    void ultimaCitaUsaPermisosDelEndpointEspecifico() throws Exception {
+        jdbcTemplate.update("DELETE FROM endpointrole WHERE idendpoint = 10");
+        mockMvc.perform(get("/solicitudes/acompanamiento/999999/ultima-cita")
+                        .header("Authorization", bearer("profesional@udea.edu.co")))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/solicitudes/acompanamiento/999999/ultima-cita")
+                        .header("Authorization", bearer("user@udea.edu.co")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/solicitudes/acompanamiento/999999/ultima-cita"))
+                .andExpect(status().isForbidden());
+    }
 
     static Stream<Arguments> allowedEndpointGroups() {
         return Stream.of(
