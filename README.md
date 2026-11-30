@@ -387,6 +387,13 @@ omitir `discapacidades` conserva las existentes; enviar una lista las reemplaza.
 Las opciones de discapacidad y lugares de entrevista se incorporan mediante
 los scripts anteriores sin eliminar los valores históricos.
 
+Para crear el caso y la primera atención, `POST /atenciones/pestana/5` requiere
+la cita, el consentimiento, `datosPersona`, `datosComplementarios` y
+`documentacionCaso`, con la respuesta de violencia basada en género y la forma
+de ocurrencia cuando corresponda. Se guardan en la misma transacción.
+El frontend debe desplegarse coordinadamente: las versiones anteriores no
+envían `documentacionCaso` y no pueden crear la primera atención con este contrato.
+
 ### Formularios
 
 - `POST /quejas`

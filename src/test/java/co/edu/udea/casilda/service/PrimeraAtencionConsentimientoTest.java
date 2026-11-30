@@ -2,6 +2,7 @@ package co.edu.udea.casilda.service;
 
 import co.edu.udea.casilda.dto.request.PestanaDatosComplementariosRequest;
 import co.edu.udea.casilda.dto.request.PestanaDatosPersonaRequest;
+import co.edu.udea.casilda.dto.request.PestanaDocumentacionRequest;
 import co.edu.udea.casilda.dto.request.PestanaRegistroAtencionRequest;
 import co.edu.udea.casilda.dto.response.AtencionResponse;
 import co.edu.udea.casilda.dto.response.CasoResponse;
@@ -65,6 +66,19 @@ class PrimeraAtencionConsentimientoTest {
     }
 
     @Test
+    void rechazaDocumentacionAusenteOIncompletaSinCrearCaso() {
+        PestanaRegistroAtencionRequest request = nuevaPrimeraAtencion();
+        request.setArchivoConsentimientoContenido("cGRm");
+        request.setDocumentacionCaso(null);
+        assertThrows(IllegalArgumentException.class, () -> atencionService.registrarPestanaAtencion(request));
+        request.setDocumentacionCaso(new PestanaDocumentacionRequest());
+        assertThrows(IllegalArgumentException.class, () -> atencionService.registrarPestanaAtencion(request));
+        request.getDocumentacionCaso().setViolenciabasadagenero(true);
+        assertThrows(IllegalArgumentException.class, () -> atencionService.registrarPestanaAtencion(request));
+        verify(casoService, never()).registrarPestanaDatosPersona(any());
+    }
+
+    @Test
     void creaCasoYGuardaConsentimientoEnLaPrimeraAtencion() {
         PestanaRegistroAtencionRequest request = nuevaPrimeraAtencion();
         request.setArchivoConsentimientoContenido("cGRm");
@@ -91,6 +105,8 @@ class PrimeraAtencionConsentimientoTest {
         assertEquals("CAS-10", response.getCodigoCaso());
         assertEquals(20L, response.getId());
         verify(casoService).registrarPestanaDatosComplementarios(request.getDatosComplementarios());
+        verify(casoService).registrarPestanaDocumentacion(request.getDocumentacionCaso());
+        assertEquals(10L, request.getDocumentacionCaso().getIdCaso());
         verify(archivoConsentimientoRepository).save(any());
         verify(citaService, never()).registrarResultado(any(), any());
     }
@@ -132,6 +148,9 @@ class PrimeraAtencionConsentimientoTest {
         request.setCitaId(1L);
         request.setDatosPersona(new PestanaDatosPersonaRequest());
         request.setDatosComplementarios(new PestanaDatosComplementariosRequest());
+        PestanaDocumentacionRequest documentacion = new PestanaDocumentacionRequest();
+        documentacion.setViolenciabasadagenero(false);
+        request.setDocumentacionCaso(documentacion);
         return request;
     }
 

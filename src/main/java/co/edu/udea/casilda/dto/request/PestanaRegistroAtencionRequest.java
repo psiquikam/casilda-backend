@@ -17,4 +17,5 @@ public class PestanaRegistroAtencionRequest {
     private String archivoConsentimientoContenido;
     private PestanaDatosPersonaRequest datosPersona;
     private PestanaDatosComplementariosRequest datosComplementarios;
+    private PestanaDocumentacionRequest documentacionCaso;
 }

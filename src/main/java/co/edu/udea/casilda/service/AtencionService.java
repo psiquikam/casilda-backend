@@ -74,9 +74,15 @@ public class AtencionService {
         if (request.getCasoId() == null) {
             if (request.getCitaId() == null || request.getDatosPersona() == null
                     || request.getDatosComplementarios() == null
+                    || request.getDocumentacionCaso() == null
+                    || request.getDocumentacionCaso().getViolenciabasadagenero() == null
                     || request.getArchivoConsentimientoContenido() == null
                     || request.getArchivoConsentimientoContenido().isBlank()) {
-                throw new IllegalArgumentException("La primera atención requiere cita, datos y consentimiento.");
+                throw new IllegalArgumentException("La primera atención requiere cita, datos, documentación y consentimiento.");
+            }
+            if (Boolean.TRUE.equals(request.getDocumentacionCaso().getViolenciabasadagenero())
+                    && request.getDocumentacionCaso().getIdformaocurrencia() == null) {
+                throw new IllegalArgumentException("Seleccione la forma de ocurrencia para documentar el caso.");
             }
             byte[] consentimiento;
             try {
@@ -103,6 +109,8 @@ public class AtencionService {
             request.setCasoId(casoCreado.getId());
             request.getDatosComplementarios().setIdCaso(casoCreado.getId());
             casoService.registrarPestanaDatosComplementarios(request.getDatosComplementarios());
+            request.getDocumentacionCaso().setIdCaso(casoCreado.getId());
+            casoService.registrarPestanaDocumentacion(request.getDocumentacionCaso());
         }
         log.info("Pestaña 5: Registrando atención para caso ID: {}", request.getCasoId());
 
