@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.sql.DataSource;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -62,12 +63,16 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
     }
 
     private String crear(String auth, String nivel) throws Exception {
+        return crear(auth, nivel, "1000000001");
+    }
+
+    private String crear(String auth, String nivel, String documento) throws Exception {
         String id = objectMapper.readTree(mockMvc.perform(post("/alma/atenciones-aph")
                         .header("Authorization", auth).contentType(APPLICATION_JSON).content("""
                                 {"canalIngreso":"LLAMADA","motivoConsulta":"Prueba",
-                                 "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001",
+                                 "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"%s",
                                             "primerNombre":"Persona","primerApellido":"Prueba"}}
-                                """))
+                                """.formatted(documento)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
                 .path("idAtencion").asText();
         if (nivel != null) {
@@ -163,6 +168,11 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.items[1].triaje").value("MEDIO"))
                 .andExpect(jsonPath("$.items[0].recontacto").value(false));
         mockMvc.perform(get("/alma/bandeja/psicologia").header("Authorization", psicologia)
+                        .param("page", "1").param("size", "2"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].triaje").value("BAJO"));
+        mockMvc.perform(get("/alma/bandeja/psicologia").header("Authorization", psicologia)
                         .param("triaje", "BAJO").param("semaforo", "VERDE").param("documento", "0001"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].triaje").value("BAJO"));
@@ -176,6 +186,81 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detalles.page").exists());
         assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM eventoatencionalma WHERE accion='DERIVACION'",
                 Integer.class));
+    }
+
+    @Test
+    @Transactional
+    void clasificaSemaforoParaCadaTriajeYCuentaVencimientos() throws Exception {
+        jdbc.update("""
+                INSERT INTO catalogoalmaitem (catalogo,codigo,etiqueta,activo)
+                VALUES ('textos-consentimiento','prueba-v1','Texto ficticio exclusivo de prueba',true)
+                """);
+        String tecnico = bearer("derivar@example.edu.co");
+        String psicologia = bearer("profesional@udea.edu.co");
+        JsonNode notificacionesAntes = objectMapper.readTree(mockMvc.perform(
+                        get("/alma/psicologia/notificaciones").header("Authorization", psicologia))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        List<String> atenciones = new ArrayList<>();
+        List<String> triajes = List.of("ALTO", "MEDIO", "BAJO");
+        List<Integer> porcentajesTranscurridos = List.of(49, 51, 79, 81);
+
+        for (String triaje : triajes) {
+            int horasSla = switch (triaje) {
+                case "ALTO" -> 12;
+                case "MEDIO" -> 24;
+                default -> 48;
+            };
+            for (int porcentaje : porcentajesTranscurridos) {
+                String id = crear(tecnico, triaje, "9191919191");
+                mockMvc.perform(post("/alma/atenciones-aph/{id}/derivaciones/psicologia", id)
+                                .header("Authorization", tecnico).contentType(APPLICATION_JSON)
+                                .content("{\"version\":2,\"consentimiento\":" + CONSENTIMIENTO + "}"))
+                        .andExpect(status().isCreated());
+                atenciones.add(id);
+            }
+        }
+
+        entityManager.flush();
+        int indice = 0;
+        for (String triaje : triajes) {
+            int horasSla = switch (triaje) {
+                case "ALTO" -> 12;
+                case "MEDIO" -> 24;
+                default -> 48;
+            };
+            for (int porcentaje : porcentajesTranscurridos) {
+                jdbc.update("""
+                        UPDATE atencionalmaaph
+                        SET fechaderivacion = clock_timestamp() - (? * interval '1 minute')
+                        WHERE codigo = ?
+                        """, horasSla * 60 * porcentaje / 100, atenciones.get(indice++));
+            }
+        }
+        entityManager.clear();
+
+        for (String semaforo : List.of("VERDE", "AMARILLO", "ROJO")) {
+            String respuesta = mockMvc.perform(get("/alma/bandeja/psicologia").header("Authorization", psicologia)
+                            .param("semaforo", semaforo).param("size", "20").param("documento", "9191919191"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            JsonNode resultado = objectMapper.readTree(respuesta);
+            int cantidadEsperada = "AMARILLO".equals(semaforo) ? 6 : 3;
+            assertEquals(cantidadEsperada, resultado.path("total").asInt(),
+                            "Conteo inesperado para " + semaforo);
+            assertEquals(cantidadEsperada, resultado.path("items").size());
+        }
+
+        jdbc.update("""
+                UPDATE atencionalmaaph
+                SET fechaderivacion = clock_timestamp() - (? * interval '1 minute')
+                WHERE codigo = ?
+                """, 12 * 60 + 5, atenciones.getFirst());
+        entityManager.clear();
+        mockMvc.perform(get("/alma/psicologia/notificaciones").header("Authorization", psicologia))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.novedadesPendientes")
+                        .value(notificacionesAntes.path("novedadesPendientes").asLong() + 12))
+                .andExpect(jsonPath("$.slaVencidos")
+                        .value(notificacionesAntes.path("slaVencidos").asLong() + 1));
     }
 
     @Test
