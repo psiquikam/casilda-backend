@@ -1,5 +1,7 @@
 # CASILDA Backend
 
+[![Pruebas](https://github.com/psiquikam/casilda-backend/actions/workflows/pr-tests.yml/badge.svg?branch=main)](https://github.com/psiquikam/casilda-backend/actions/workflows/pr-tests.yml)
+
 Backend del sistema CASILDA desarrollado con Spring Boot, Spring Security (JWT) y PostgreSQL.
 
 ## URLs principales
