@@ -37,6 +37,7 @@ INSERT INTO endpoint (path, http_method, activo, publico) VALUES
     ('/casos/**', 'GET', true, false),
     ('/casos/**', 'POST', true, false),
     ('/solicitudes/**', 'GET', true, false),
+    ('/solicitudes/acompanamiento/{id}/ultima-cita', 'GET', true, false),
     ('/solicitudes/**', 'POST', true, false),
     ('/solicitudes/acompanamiento', 'POST', true, false),
     ('/solicitudes/acompanamiento/{id}/contacto', 'POST', true, false),
@@ -246,6 +247,13 @@ FROM endpoint e
 JOIN rol r ON r.codigo IN ('PROFESIONAL', 'REVISOR')
 WHERE e.path = '/solicitudes/**'
   AND e.http_method = 'GET'
+ON CONFLICT (idendpoint, idrol) DO NOTHING;
+
+INSERT INTO endpointrole (idendpoint, idrol)
+SELECT e.id, r.id
+FROM endpoint e
+JOIN rol r ON r.codigo IN ('ADMIN', 'COORDINADOR', 'PROFESIONAL', 'REVISOR')
+WHERE e.path = '/solicitudes/acompanamiento/{id}/ultima-cita' AND e.http_method = 'GET'
 ON CONFLICT (idendpoint, idrol) DO NOTHING;
 
 -- La radicación está disponible para todos los roles del equipo.
