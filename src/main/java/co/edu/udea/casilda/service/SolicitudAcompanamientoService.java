@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
@@ -46,6 +47,7 @@ import java.util.stream.Collectors;
 public class SolicitudAcompanamientoService {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+    private static final ZoneId ZONA_BOGOTA = ZoneId.of("America/Bogota");
 
     // Repositorios principales
     private final PersonaRepository personaRepository;
@@ -1186,7 +1188,7 @@ public class SolicitudAcompanamientoService {
             log.info("Creando cita para solicitud {} (llamada {}, unilateral={})", solicitudId, numeroDeLlamada,
                     esUnilateral);
             LocalDateTime fechaHoraCita = LocalDateTime.parse(req.getFechaCita() + "T" + req.getHoraCita());
-            if (fechaHoraCita.isBefore(LocalDateTime.now().withSecond(0).withNano(0))) {
+            if (fechaHoraCita.isBefore(LocalDateTime.now(ZONA_BOGOTA).withSecond(0).withNano(0))) {
                 throw new IllegalArgumentException("La fecha y hora de la cita no pueden estar en el pasado.");
             }
             EstadoCita estadoProgramada = estadoCitaRepository.findById(EstadoCitaEnum.PROGRAMADA.getId())
@@ -1275,7 +1277,7 @@ public class SolicitudAcompanamientoService {
 
     private LocalDateTime resolverFechaContacto(String fechaTexto) {
         if (fechaTexto == null || fechaTexto.isBlank()) {
-            return LocalDateTime.now();
+            return LocalDateTime.now(ZONA_BOGOTA);
         }
 
         String valor = fechaTexto.trim();
@@ -1286,7 +1288,7 @@ public class SolicitudAcompanamientoService {
                 return LocalDateTime.parse(valor + "T00:00:00");
             } catch (Exception ex2) {
                 log.warn("No fue posible parsear la fecha de contacto '{}', se usará fecha actual", fechaTexto);
-                return LocalDateTime.now();
+                return LocalDateTime.now(ZONA_BOGOTA);
             }
         }
     }

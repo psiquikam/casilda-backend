@@ -28,6 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -47,6 +48,7 @@ public class CitaService {
     private final UsuarioRepository usuarioRepository;
 
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final ZoneId ZONA_BOGOTA = ZoneId.of("America/Bogota");
 
     @Transactional(readOnly = true)
     public List<CitaResponse> listarTodasLasCitas() {
@@ -105,7 +107,7 @@ public class CitaService {
         Cita cita = citaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Cita no encontrada con ID: " + id));
         validarCitaPendiente(cita);
-        if (cita.getFecha() == null || cita.getFecha().isAfter(LocalDateTime.now())) {
+        if (cita.getFecha() == null || cita.getFecha().isAfter(LocalDateTime.now(ZONA_BOGOTA))) {
             throw new IllegalArgumentException("El resultado solo puede registrarse a partir de la fecha y hora de la cita.");
         }
 
@@ -139,7 +141,7 @@ public class CitaService {
         } catch (RuntimeException error) {
             throw new IllegalArgumentException("La fecha u hora de la cita no tienen un formato válido.", error);
         }
-        if (!fechaHora.isAfter(LocalDateTime.now())) {
+        if (!fechaHora.isAfter(LocalDateTime.now(ZONA_BOGOTA))) {
             throw new IllegalArgumentException("La cita de seguimiento debe programarse en una fecha futura.");
         }
 
@@ -169,7 +171,7 @@ public class CitaService {
         } catch (RuntimeException error) {
             throw new IllegalArgumentException("La fecha u hora de la cita no tienen un formato válido.", error);
         }
-        if (!nuevaFecha.isAfter(LocalDateTime.now())) {
+        if (!nuevaFecha.isAfter(LocalDateTime.now(ZONA_BOGOTA))) {
             throw new IllegalArgumentException("La nueva fecha de la cita debe ser futura.");
         }
         cita.setFecha(nuevaFecha);
