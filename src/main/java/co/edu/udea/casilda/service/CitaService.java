@@ -17,6 +17,7 @@ import co.edu.udea.casilda.repository.MotivoEstadoCitaRepository;
 import co.edu.udea.casilda.repository.UsuarioRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -28,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -47,6 +49,12 @@ public class CitaService {
     private final UsuarioRepository usuarioRepository;
 
     private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private ZoneId zonaHoraria;
+
+    @Value("${app.equipo-atencion.zona-horaria}")
+    void configurarZonaHoraria(String zonaHoraria) {
+        this.zonaHoraria = ZoneId.of(zonaHoraria);
+    }
 
     @Transactional(readOnly = true)
     public List<CitaResponse> listarTodasLasCitas() {
@@ -65,14 +73,12 @@ public class CitaService {
         int safeSize = Math.max(size, 1);
         Pageable pageable = PageRequest.of(safePage, safeSize);
 
-        Page<Cita> citas;
-        if (idEstadoCita != null) {
-            citas = citaRepository.findByEstadoCitaIdOrderByFechaDesc(idEstadoCita, pageable);
-        } else if (excluirEstadoCitaId != null) {
-            citas = citaRepository.findByEstadoCitaIdNotOrderByFechaDesc(excluirEstadoCitaId, pageable);
-        } else {
-            citas = citaRepository.findAllByOrderByFechaDesc(pageable);
-        }
+        Integer estadoExcluido = idEstadoCita == null ? excluirEstadoCitaId : null;
+        Page<Cita> citas = citaRepository.findParaTabla(
+                idEstadoCita,
+                estadoExcluido,
+                List.of(EstadoCitaEnum.PROGRAMADA.getId(), EstadoCitaEnum.REPROGRAMADA.getId()),
+                pageable);
 
         return citas.map(this::mapToResponse);
     }
@@ -107,7 +113,7 @@ public class CitaService {
         Cita cita = citaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Cita no encontrada con ID: " + id));
         validarCitaPendiente(cita);
-        if (cita.getFecha() == null || cita.getFecha().isAfter(LocalDateTime.now())) {
+        if (cita.getFecha() == null || cita.getFecha().isAfter(LocalDateTime.now(zonaHoraria))) {
             throw new IllegalArgumentException("El resultado solo puede registrarse a partir de la fecha y hora de la cita.");
         }
 
@@ -141,7 +147,7 @@ public class CitaService {
         } catch (RuntimeException error) {
             throw new IllegalArgumentException("La fecha u hora de la cita no tienen un formato válido.", error);
         }
-        if (!fechaHora.isAfter(LocalDateTime.now())) {
+        if (!fechaHora.isAfter(LocalDateTime.now(zonaHoraria))) {
             throw new IllegalArgumentException("La cita de seguimiento debe programarse en una fecha futura.");
         }
 
@@ -165,10 +171,15 @@ public class CitaService {
         Cita cita = citaRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Cita no encontrada con ID: " + id));
         validarCitaPendiente(cita);
-        if (cita.getFecha() != null && cita.getFecha().isBefore(LocalDateTime.now())) {
-            throw new IllegalArgumentException("No se puede reprogramar una cita cuya fecha ha caducado");
+        LocalDateTime nuevaFecha;
+        try {
+            nuevaFecha = LocalDateTime.parse(req.getFechaCita() + "T" + req.getHoraCita());
+        } catch (RuntimeException error) {
+            throw new IllegalArgumentException("La fecha u hora de la cita no tienen un formato válido.", error);
         }
-        LocalDateTime nuevaFecha = LocalDateTime.parse(req.getFechaCita() + "T" + req.getHoraCita());
+        if (!nuevaFecha.isAfter(LocalDateTime.now(zonaHoraria))) {
+            throw new IllegalArgumentException("La nueva fecha de la cita debe ser futura.");
+        }
         cita.setFecha(nuevaFecha);
         EstadoCita estadoReprogramada = estadoCitaRepository.findById(EstadoCitaEnum.REPROGRAMADA.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Estado de cita 'Reprogramada' no encontrado"));

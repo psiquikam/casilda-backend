@@ -64,7 +64,8 @@ INSERT INTO endpoint (id, path, http_method, activo, publico) VALUES
     (48, '/maestros/vinculos-udea', 'GET', true, true),
     (49, '/maestros/vinculos-agresor-victima', 'GET', true, true),
     (50, '/solicitudes/acompanamiento/{id}/contacto', 'POST', true, false),
-    (51, '/citas/caso/{casoId}/seguimientos', 'POST', true, false)
+    (51, '/citas/caso/{casoId}/seguimientos', 'POST', true, false),
+    (52, '/solicitudes/acompanamiento/{id}/ultima-cita', 'GET', true, false)
 ON CONFLICT (id) DO UPDATE SET path = EXCLUDED.path, http_method = EXCLUDED.http_method,
     activo = true, publico = EXCLUDED.publico;
 
@@ -95,6 +96,10 @@ ON CONFLICT (idendpoint, idrol) DO NOTHING;
 INSERT INTO endpointrole (idendpoint, idrol)
 SELECT e.id, r.id FROM endpoint e JOIN rol r ON r.codigo IN ('ADMIN','COORDINADOR','PROFESIONAL')
 WHERE e.id IN (50, 51)
+ON CONFLICT (idendpoint, idrol) DO NOTHING;
+INSERT INTO endpointrole (idendpoint, idrol)
+SELECT e.id, r.id FROM endpoint e JOIN rol r ON r.codigo IN ('ADMIN','COORDINADOR','PROFESIONAL','REVISOR')
+WHERE e.id = 52
 ON CONFLICT (idendpoint, idrol) DO NOTHING;
 
 -- User administration and parameter/catalog writes are ADMIN-only.

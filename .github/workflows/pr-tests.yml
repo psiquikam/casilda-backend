@@ -3,12 +3,14 @@ name: Pruebas del pull request
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr-tests-${{ github.event.pull_request.number }}
+  group: tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -28,4 +30,4 @@ jobs:
           cache: maven
 
       - name: Ejecutar pruebas
-        run: mvn test
+        run: mvn -B -Dapi.version=1.40 test
