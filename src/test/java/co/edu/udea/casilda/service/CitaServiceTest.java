@@ -1,6 +1,7 @@
 package co.edu.udea.casilda.service;
 
 import co.edu.udea.casilda.dto.request.CancelarCitaRequest;
+import co.edu.udea.casilda.dto.request.ProgramarCitaSeguimientoRequest;
 import co.edu.udea.casilda.dto.request.RegistrarResultadoCitaRequest;
 import co.edu.udea.casilda.dto.request.ReprogramarCitaRequest;
 import co.edu.udea.casilda.dto.response.CitaResponse;
@@ -16,16 +17,21 @@ import co.edu.udea.casilda.repository.EstadoCitaRepository;
 import co.edu.udea.casilda.repository.MotivoEstadoCitaRepository;
 import co.edu.udea.casilda.repository.UsuarioRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
+import java.util.TimeZone;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -33,12 +39,18 @@ import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class CitaServiceTest {
+    private static final ZoneId ZONA_BOGOTA = ZoneId.of("America/Bogota");
     @Mock private CitaRepository citaRepository;
     @Mock private CasoRepository casoRepository;
     @Mock private EstadoCitaRepository estadoCitaRepository;
     @Mock private MotivoEstadoCitaRepository motivoEstadoCitaRepository;
     @Mock private UsuarioRepository usuarioRepository;
     @InjectMocks private CitaService service;
+
+    @BeforeEach
+    void configurarZonaHoraria() {
+        service.configurarZonaHoraria("America/Bogota");
+    }
 
     @Test
     void noPermiteCambiarCitasEnEstadoFinal() {
@@ -61,7 +73,7 @@ class CitaServiceTest {
     void rechazaResultadosAntesDeLaHoraProgramada() {
         Cita cita = new Cita();
         cita.setEstadoCita(new EstadoCita(1, "Programada"));
-        cita.setFecha(LocalDateTime.now().plusHours(1));
+        cita.setFecha(LocalDateTime.now(ZONA_BOGOTA).plusHours(1));
         when(citaRepository.findById(1L)).thenReturn(Optional.of(cita));
         RegistrarResultadoCitaRequest resultado = new RegistrarResultadoCitaRequest();
         resultado.setResultado("ATENDIDA");
@@ -75,7 +87,7 @@ class CitaServiceTest {
     void registraResultadoCuandoLaCitaPendienteYaOcurrio() {
         Cita cita = cita(1L);
         cita.setEstadoCita(new EstadoCita(3, "Reprogramada"));
-        cita.setFecha(LocalDateTime.now().minusMinutes(1));
+        cita.setFecha(LocalDateTime.now(ZONA_BOGOTA).minusMinutes(1));
         when(citaRepository.findById(1L)).thenReturn(Optional.of(cita));
         when(estadoCitaRepository.findById(5)).thenReturn(Optional.of(new EstadoCita(5, "Inasistencia")));
         when(citaRepository.save(cita)).thenReturn(cita);
@@ -101,7 +113,7 @@ class CitaServiceTest {
         CitaResponse respuesta = service.reprogramar(1L, request);
 
         assertEquals(3, respuesta.getIdEstadoCita());
-        assertTrue(cita.getFecha().isAfter(LocalDateTime.now()));
+        assertTrue(cita.getFecha().isAfter(LocalDateTime.now(ZONA_BOGOTA)));
         verify(citaRepository).save(cita);
     }
 
@@ -116,6 +128,65 @@ class CitaServiceTest {
 
         assertThrows(IllegalArgumentException.class, () -> service.reprogramar(1L, request));
         verify(citaRepository, never()).save(any());
+    }
+
+    @Test
+    void validaLasCitasConHoraDeBogotaAunqueElServidorEsteEnUtc() {
+        TimeZone zonaOriginal = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        try {
+            Cita cita = cita(1L);
+            LocalDateTime futura = LocalDateTime.now(ZONA_BOGOTA).plusMinutes(10).withSecond(0).withNano(0);
+            cita.setFecha(futura);
+            when(citaRepository.findById(1L)).thenReturn(Optional.of(cita));
+            RegistrarResultadoCitaRequest resultado = new RegistrarResultadoCitaRequest();
+            resultado.setResultado("INASISTENCIA");
+            assertThrows(IllegalArgumentException.class, () -> service.registrarResultado(1L, resultado));
+
+            ReprogramarCitaRequest request = new ReprogramarCitaRequest();
+            request.setFechaCita(futura.toLocalDate().toString());
+            request.setHoraCita(futura.toLocalTime().toString());
+            new ApplicationContextRunner()
+                    .withInitializer(new ConfigDataApplicationContextInitializer())
+                    .withPropertyValues("CASILDA_EQUIPO_ATENCION_ZONA_HORARIA=UTC")
+                    .withBean(CitaService.class, () -> service)
+                    .run(context -> {
+                        assertEquals("UTC", context.getEnvironment().getProperty("app.equipo-atencion.zona-horaria"));
+                        assertThrows(IllegalArgumentException.class, () -> context.getBean(CitaService.class).reprogramar(1L, request));
+                    });
+            service.configurarZonaHoraria("America/Bogota");
+            when(estadoCitaRepository.findById(3)).thenReturn(Optional.of(new EstadoCita(3, "Reprogramada")));
+            when(citaRepository.save(cita)).thenReturn(cita);
+            assertEquals(3, service.reprogramar(1L, request).getIdEstadoCita());
+        } finally {
+            TimeZone.setDefault(zonaOriginal);
+        }
+    }
+
+    @Test
+    void programaSeguimientoFuturoDeBogotaConServidorEnUtc() {
+        TimeZone zonaOriginal = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        try {
+            Caso caso = new Caso();
+            caso.setId(5L);
+            caso.setCodigo("CAS-5");
+            caso.setCita(cita(1L));
+            when(casoRepository.findById(5L)).thenReturn(Optional.of(caso));
+            when(estadoCitaRepository.findById(1)).thenReturn(Optional.of(new EstadoCita(1, "Programada")));
+            when(citaRepository.save(any(Cita.class))).thenAnswer(invocacion -> {
+                Cita cita = invocacion.getArgument(0);
+                cita.setId(2L);
+                return cita;
+            });
+            LocalDateTime futura = LocalDateTime.now(ZONA_BOGOTA).plusMinutes(10).withSecond(0).withNano(0);
+            ProgramarCitaSeguimientoRequest request = new ProgramarCitaSeguimientoRequest();
+            request.setFechaCita(futura.toLocalDate().toString());
+            request.setHoraCita(futura.toLocalTime().toString());
+            assertEquals(1, service.programarSeguimiento(5L, request).getIdEstadoCita());
+        } finally {
+            TimeZone.setDefault(zonaOriginal);
+        }
     }
 
     @Test

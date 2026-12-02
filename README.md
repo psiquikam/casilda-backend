@@ -33,6 +33,12 @@ server:
     context-path: /api/v1
 ```
 
+Las fechas y horas de citas y contactos de Equipo de Atención se interpretan con
+`CASILDA_EQUIPO_ATENCION_ZONA_HORARIA` (por defecto `America/Bogota`). Configure
+esta variable en el entorno del backend con un identificador de zona IANA válido;
+si se cambia, las fechas de citas existentes deben seguir correspondiendo a esa
+zona. Este ajuste no convierte fechas históricas ni cambia la zona de otros módulos.
+
 ## Compilar y ejecutar
 
 ```bash

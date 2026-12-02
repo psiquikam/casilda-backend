@@ -15,6 +15,7 @@ import co.edu.udea.casilda.repository.ResultadoContactoTelefonicoRepository;
 import co.edu.udea.casilda.repository.SolicitudAtencionRepository;
 import co.edu.udea.casilda.repository.UsuarioRepository;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -32,7 +33,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.TimeZone;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -72,6 +75,11 @@ class SolicitudAccesoTest {
     @InjectMocks
     private SolicitudAcompanamientoService service;
 
+    @BeforeEach
+    void configurarZonaHoraria() {
+        service.configurarZonaHoraria("America/Bogota");
+    }
+
     @AfterEach
     void limpiar() {
         SecurityContextHolder.clearContext();
@@ -107,33 +115,39 @@ class SolicitudAccesoTest {
 
     @Test
     void concertarCitaRechazaElPasadoYPermiteHoraFuturaDeHoy() {
-        solicitudDe(null);
-        ResultadoContactoTelefonico resultado = new ResultadoContactoTelefonico();
-        resultado.setId(1);
-        resultado.setNombre("Contesta y se concerta cita");
-        when(resultados.findAll()).thenReturn(List.of(resultado));
-        ContactoTelefonicoRequest request = new ContactoTelefonicoRequest();
-        request.setResultado(resultado.getNombre());
-        request.setFecha(LocalDateTime.now().toString());
-        request.setObservacion("Contacto de prueba");
-        LocalDateTime pasada = LocalDateTime.now().minusMinutes(5);
-        request.setFechaCita(pasada.toLocalDate().toString());
-        request.setHoraCita(pasada.format(DateTimeFormatter.ofPattern("HH:mm")));
-        assertThrows(IllegalArgumentException.class, () -> service.registrarContacto(50L, request));
-        verify(citas, never()).save(any());
+        TimeZone zonaOriginal = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        try {
+            solicitudDe(null);
+            ResultadoContactoTelefonico resultado = new ResultadoContactoTelefonico();
+            resultado.setId(1);
+            resultado.setNombre("Contesta y se concerta cita");
+            when(resultados.findAll()).thenReturn(List.of(resultado));
+            ContactoTelefonicoRequest request = new ContactoTelefonicoRequest();
+            request.setResultado(resultado.getNombre());
+            request.setFecha(LocalDateTime.now(ZoneId.of("America/Bogota")).toString());
+            request.setObservacion("Contacto de prueba");
+            LocalDateTime pasada = LocalDateTime.now(ZoneId.of("America/Bogota")).minusMinutes(5);
+            request.setFechaCita(pasada.toLocalDate().toString());
+            request.setHoraCita(pasada.format(DateTimeFormatter.ofPattern("HH:mm")));
+            assertThrows(IllegalArgumentException.class, () -> service.registrarContacto(50L, request));
+            verify(citas, never()).save(any());
 
-        LocalDateTime futura = LocalDateTime.now().plusMinutes(5);
-        request.setFechaCita(futura.toLocalDate().toString());
-        request.setHoraCita(futura.format(DateTimeFormatter.ofPattern("HH:mm")));
-        EstadoCita estado = new EstadoCita();
-        estado.setId(1);
-        when(estadosCita.findById(1)).thenReturn(Optional.of(estado));
-        when(citas.save(any(Cita.class))).thenAnswer(invocacion -> {
-            Cita cita = invocacion.getArgument(0);
-            cita.setId(12L);
-            return cita;
-        });
-        assertTrue(service.registrarContacto(50L, request).getCitaCreada());
+            LocalDateTime futura = LocalDateTime.now(ZoneId.of("America/Bogota")).plusMinutes(5);
+            request.setFechaCita(futura.toLocalDate().toString());
+            request.setHoraCita(futura.format(DateTimeFormatter.ofPattern("HH:mm")));
+            EstadoCita estado = new EstadoCita();
+            estado.setId(1);
+            when(estadosCita.findById(1)).thenReturn(Optional.of(estado));
+            when(citas.save(any(Cita.class))).thenAnswer(invocacion -> {
+                Cita cita = invocacion.getArgument(0);
+                cita.setId(12L);
+                return cita;
+            });
+            assertTrue(service.registrarContacto(50L, request).getCitaCreada());
+        } finally {
+            TimeZone.setDefault(zonaOriginal);
+        }
     }
 
     @Test
