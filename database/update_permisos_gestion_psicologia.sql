@@ -33,6 +33,7 @@ INSERT INTO endpoint (path, http_method, activo, publico) VALUES
     ('/alma/bandeja/psicologia/{idAtencion}/tomar', 'POST', true, false),
     ('/alma/bandeja/psicologia/{idAtencion}/liberar', 'POST', true, false),
     ('/alma/psicologia/novedades/{idAtencion}', 'GET', true, false),
+    ('/alma/psicologia/novedades/{idAtencion}/persona', 'PATCH', true, false),
     ('/alma/psicologia/novedades/{idAtencion}/intentos', 'GET', true, false),
     ('/alma/psicologia/novedades/{idAtencion}/intentos', 'POST', true, false),
     ('/alma/psicologia/notificaciones', 'GET', true, false)
@@ -55,6 +56,10 @@ JOIN rol r ON (
 ) OR (
     e.path = '/alma/psicologia/novedades/{idAtencion}/intentos'
     AND e.http_method = 'POST'
+    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'PROFESIONAL')
+) OR (
+    e.path = '/alma/psicologia/novedades/{idAtencion}/persona'
+    AND e.http_method = 'PATCH'
     AND r.codigo IN ('ADMIN', 'COORDINADOR', 'PROFESIONAL')
 )
 ON CONFLICT (idendpoint, idrol) DO NOTHING;

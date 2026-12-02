@@ -35,6 +35,9 @@ public class AtencionAlmaAph {
     @Column(name = "justificacionomisiontriaje", length = 1000)
     private String justificacionOmisionTriaje;
 
+    @Column(name = "peligroinminenteomisiontriaje")
+    private Boolean peligroInminenteOmisionTriaje;
+
     @Column(name = "fechaderivacion")
     private Instant fechaDerivacion;
 

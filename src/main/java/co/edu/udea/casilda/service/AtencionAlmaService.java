@@ -31,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
@@ -43,12 +45,14 @@ import java.util.Set;
 @Slf4j
 public class AtencionAlmaService {
     private static final Set<String> CAMPOS = Set.of(
-            "canalIngreso", "persona", "solicitante", "motivoConsulta", "notaAph", "aceptaPsicologia");
+            "canalIngreso", "persona", "solicitante", "motivoConsulta", "notaAph",
+            "lugarOcurrencia", "aceptaPsicologia");
     private static final Set<String> CAMPOS_PERSONA = Set.of("tipoIdentificacion", "numeroIdentificacion",
             "primerNombre", "segundoNombre", "primerApellido", "segundoApellido",
+            "fechaNacimiento", "identidadGenero", "vinculoUniversidad",
             "telefonoPrincipal", "correoPersonal", "ciudad", "estrato");
     private static final Set<String> CAMPOS_SOLICITANTE = Set.of(
-            "esTercero", "nombres", "apellidos", "telefono", "parentesco");
+            "esTercero", "nombres", "apellidos", "telefono", "correo", "parentesco", "parentescoOtro");
     private static final Set<String> EDITABLES = Set.of("BORRADOR", "EN_GESTION_APH");
 
     private final AtencionAlmaAphRepository atenciones;
@@ -149,11 +153,15 @@ public class AtencionAlmaService {
         if (triaje != null && !Set.of("ALTO", "MEDIO", "BAJO").contains(triaje)) {
             throw validacion(Map.of("triaje", "Seleccione un triaje válido."));
         }
-        if ((triaje == null && !peligro) || (triaje != null && (peligro || justificacion != null))) {
+        if ((triaje == null && justificacion == null)
+                || (triaje != null && (justificacion != null || peligro))) {
             throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "TRIAJE_REQUERIDO",
                     "Indique el triaje o registre el motivo por el que se omite.", Map.of());
         }
-        if (peligro && (justificacion == null || justificacion.trim().length() < 10
+        if (triaje == null && datos.get("peligroInminente") == null) {
+            throw validacion(Map.of("peligroInminente", "Indique si hay peligro inminente."));
+        }
+        if (triaje == null && (justificacion.trim().length() < 10
                 || justificacion.length() > 1000)) {
             throw validacion(Map.of("justificacionOmision", "Ingrese una justificación de 10 a 1000 caracteres."));
         }
@@ -162,10 +170,12 @@ public class AtencionAlmaService {
                     "Complete el motivo de consulta antes de registrar el triaje.",
                     Map.of("motivoConsulta", "Ingrese el motivo de consulta."));
         }
+        validarTelefonoParaGestion(atencion);
         Instant ahora = Instant.now();
         boolean cambioEstado = "BORRADOR".equals(atencion.getEstado());
         atencion.setTriaje(triaje);
-        atencion.setJustificacionOmisionTriaje(peligro ? justificacion : null);
+        atencion.setJustificacionOmisionTriaje(triaje == null ? justificacion : null);
+        atencion.setPeligroInminenteOmisionTriaje(triaje == null ? peligro : null);
         atencion.setEstado("EN_GESTION_APH");
         atencion.setVersion(atencion.getVersion() + 1);
         atencion.setFechaActualizacion(ahora);
@@ -185,6 +195,7 @@ public class AtencionAlmaService {
             throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "TRIAJE_REQUERIDO",
                     "Registre el triaje antes de derivar a Psicología.", Map.of());
         }
+        validarTelefonoParaGestion(atencion);
         Instant ahora = Instant.now();
         ObjectNode consentimiento = validarConsentimiento(datos.get("consentimiento"), ahora);
         String medio = consentimiento.path("medio").asText();
@@ -333,6 +344,7 @@ public class AtencionAlmaService {
         validarTipo(datos, "canalIngreso", JsonNode::isTextual, "");
         validarTipo(datos, "motivoConsulta", JsonNode::isTextual, "");
         validarTipo(datos, "notaAph", JsonNode::isTextual, "");
+        validarTipo(datos, "lugarOcurrencia", JsonNode::isTextual, "");
         validarTipo(datos, "aceptaPsicologia", JsonNode::isBoolean, "");
         JsonNode persona = datos.get("persona");
         if (persona != null && !persona.isNull()) {
@@ -366,6 +378,10 @@ public class AtencionAlmaService {
                               : Set.of("LLAMADA", "WHATSAPP")).contains(dto.getCanalIngreso())) {
             errores.put("canalIngreso", "Seleccione un canal de ingreso válido.");
         }
+        if (StringUtils.hasText(dto.getLugarOcurrencia())
+                && !Set.of("DENTRO_UDEA", "FUERA_UDEA").contains(dto.getLugarOcurrencia())) {
+            errores.put("lugarOcurrencia", "Seleccione un lugar de ocurrencia válido.");
+        }
         if (dto.getPersona() != null) {
             AtencionAlmaDatos.Persona persona = dto.getPersona();
             String tipo = persona.getTipoIdentificacion();
@@ -377,15 +393,42 @@ public class AtencionAlmaService {
             if (StringUtils.hasText(tipo) && StringUtils.hasText(numero)) {
                 int maximo = switch (tipo) {
                     case "CC" -> 10;
-                    case "TI" -> 11;
+                    case "TI", "RC" -> 11;
                     case "CE" -> 6;
-                    case "PA", "PAS" -> 16;
+                    case "PA", "PAS", "SC", "CD" -> 16;
+                    case "PEP" -> 15;
+                    case "NUIP" -> 10;
                     default -> 20;
                 };
-                String patron = Set.of("CE", "PA", "PAS").contains(tipo) ? "[A-Za-z0-9]+" : "[0-9]+";
+                String patron = Set.of("CE", "PA", "PAS", "SC", "CD").contains(tipo)
+                        ? "[A-Za-z0-9]+" : "[0-9]+";
                 if (numero.length() < 4 || numero.length() > maximo || !numero.matches(patron)) {
                     errores.put("persona.numeroIdentificacion", "Revise el número de documento.");
                 }
+            }
+            String fechaNacimiento = persona.getFechaNacimiento();
+            if (StringUtils.hasText(fechaNacimiento)) {
+                try {
+                    LocalDate fecha = LocalDate.parse(fechaNacimiento);
+                    if (fecha.isBefore(LocalDate.of(1900, 1, 1))
+                            || fecha.isAfter(LocalDate.now(ZoneId.of("America/Bogota")))) {
+                        errores.put("persona.fechaNacimiento",
+                                "Ingrese una fecha entre el 1 de enero de 1900 y hoy.");
+                    }
+                } catch (DateTimeParseException ex) {
+                    errores.put("persona.fechaNacimiento", "Ingrese la fecha en formato AAAA-MM-DD.");
+                }
+            }
+        }
+        if (dto.getSolicitante() != null) {
+            AtencionAlmaDatos.Solicitante solicitante = dto.getSolicitante();
+            if (Boolean.TRUE.equals(solicitante.getEsTercero())
+                    && !StringUtils.hasText(solicitante.getParentesco())) {
+                errores.put("solicitante.parentesco", "Seleccione la relación con la persona atendida.");
+            }
+            if ("OTRO".equals(solicitante.getParentesco())
+                    && !StringUtils.hasText(solicitante.getParentescoOtro())) {
+                errores.put("solicitante.parentescoOtro", "Especifique cuál es la relación.");
             }
         }
         if (!errores.isEmpty()) {
@@ -528,7 +571,7 @@ public class AtencionAlmaService {
             salida.putNull("omisionTriaje");
         } else {
             ObjectNode omision = salida.putObject("omisionTriaje");
-            omision.put("peligroInminente", true);
+            omision.put("peligroInminente", Boolean.TRUE.equals(atencion.getPeligroInminenteOmisionTriaje()));
             omision.put("justificacion", atencion.getJustificacionOmisionTriaje());
         }
         if (atencion.getFechaDerivacion() == null) {
@@ -640,6 +683,13 @@ public class AtencionAlmaService {
 
     private String codigo(AtencionAlmaAph atencion) {
         return atencion.getCodigo();
+    }
+
+    private void validarTelefonoParaGestion(AtencionAlmaAph atencion) {
+        String telefono = atencion.getDatos().path("persona").path("telefonoPrincipal").asText(null);
+        if (telefono == null || !telefono.matches("[0-9]{7,12}")) {
+            throw validacion(Map.of("persona.telefonoPrincipal", "Indique un teléfono de 7 a 12 dígitos."));
+        }
     }
 
     String generarCodigo(Instant fecha) {

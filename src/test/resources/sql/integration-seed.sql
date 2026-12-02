@@ -115,7 +115,11 @@ INSERT INTO municipio (id, codigo, nombre, iddepartamento) VALUES (1, '05001', '
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO tipoidentificacion (id, codigo, nombre, activo) VALUES
     (1, 'CC', 'Cédula', true),
-    (2, 'TI', 'Tarjeta de identidad', true)
+    (2, 'TI', 'Tarjeta de identidad', true),
+    (8, 'RC', 'Registro Civil', true),
+    (9, 'PEP', 'Permiso Especial de Permanencia', true),
+    (10, 'SC', 'Salvoconducto de Permanencia', true),
+    (11, 'CD', 'Carné Diplomático', true)
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO tipocorreo (id, nombre) VALUES (1, 'Personal') ON CONFLICT (id) DO NOTHING;
 INSERT INTO tipocorreo (id, nombre) VALUES (2, 'Correo Personal') ON CONFLICT (id) DO NOTHING;
@@ -129,8 +133,8 @@ INSERT INTO estadosolicitud (id, nombre) VALUES (2, 'Asignada') ON CONFLICT (id)
 INSERT INTO tiposervicio (id, nombre, activo) VALUES (1, 'Jurídico', true), (2, 'Dupla Psicojurídica', true), (5, 'Trabajo Social', true) ON CONFLICT (id) DO NOTHING;
 INSERT INTO grupoprofesional (id, nombre, activo, idtiposervicio) VALUES (1, 'Dupla N° 1', true, 2), (2, 'Dupla N° 2', true, 2), (3, 'Inactivo', false, 1), (8, 'Trabajadora social', true, 5) ON CONFLICT (id) DO NOTHING;
 INSERT INTO tipoasignacion (id, nombre, activo) VALUES (1, 'Nueva', true), (2, 'Reasignación', true) ON CONFLICT (id) DO NOTHING;
-INSERT INTO tiporeportealma (id, nombre) VALUES (1, 'Directa') ON CONFLICT (id) DO NOTHING;
-INSERT INTO canalcontacto (id, nombre) VALUES (1, 'Llamada') ON CONFLICT (id) DO NOTHING;
+INSERT INTO tiporeportealma (id, nombre) VALUES (1, 'Directa'), (2, 'Indirecta') ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre;
+INSERT INTO canalcontacto (id, nombre) VALUES (1, 'WhatsApp'), (2, 'Telefónico') ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre;
 INSERT INTO mediosolicitud (id, nombre) VALUES (1, 'Web') ON CONFLICT (id) DO NOTHING;
 INSERT INTO cargo (id, nombre) VALUES (1, 'Docente') ON CONFLICT (id) DO NOTHING;
 INSERT INTO campus (id, nombre, activo) VALUES (1, 'Medellín', true) ON CONFLICT (id) DO NOTHING;

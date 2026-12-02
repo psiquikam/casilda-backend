@@ -9,6 +9,7 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import javax.sql.DataSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MigracionAlmaAphIntegrationTest extends IntegrationTestBase {
     @Autowired private DataSource dataSource;
@@ -51,6 +52,40 @@ class MigracionAlmaAphIntegrationTest extends IntegrationTestBase {
                 WHERE e.path = '/alma/auditoria'
                   AND e.http_method = 'GET'
                   AND r.codigo IN ('ADMIN', 'ALMA_COORDINACION')
+                """));
+    }
+
+    @Test
+    void migracionAgregaIndicadorDePeligroYConservaElValorDeAtencionesPrevias() {
+        jdbc.execute("ALTER TABLE atencionalmaaph DROP COLUMN IF EXISTS peligroinminenteomisiontriaje");
+        jdbc.update("""
+                INSERT INTO atencionalmaaph
+                    (codigo,version,estado,justificacionomisiontriaje,datos,fecha_creacion,fecha_actualizacion)
+                VALUES ('ALMA-2026-987653',1,'EN_GESTION_APH','Justificación histórica',
+                        '{"persona":{}}'::jsonb,now(),now())
+                """);
+
+        new ResourceDatabasePopulator(new FileSystemResource("database/migration_alma_aph.sql"))
+                .execute(dataSource);
+
+        assertTrue(jdbc.queryForObject("""
+                SELECT peligroinminenteomisiontriaje
+                FROM atencionalmaaph WHERE codigo='ALMA-2026-987653'
+                """, Boolean.class));
+        jdbc.update("DELETE FROM atencionalmaaph WHERE codigo='ALMA-2026-987653'");
+    }
+
+    @Test
+    void migracionDeTiposDeIdentificacionEsIdempotente() {
+        ResourceDatabasePopulator migracion =
+                new ResourceDatabasePopulator(new FileSystemResource("database/update_tipos_identificacion.sql"));
+
+        migracion.execute(dataSource);
+        migracion.execute(dataSource);
+
+        assertEquals(4, contar("""
+                SELECT COUNT(*) FROM tipoidentificacion
+                WHERE codigo IN ('RC','PEP','SC','CD') AND activo = true
                 """));
     }
 

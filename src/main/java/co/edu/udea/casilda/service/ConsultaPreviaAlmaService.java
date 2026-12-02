@@ -66,9 +66,24 @@ public class ConsultaPreviaAlmaService {
                         rs.getTimestamp("proximocontrol") == null ? null
                                 : rs.getTimestamp("proximocontrol").toInstant().atZone(ZONA).toOffsetDateTime(),
                         rs.getString("profesional"))), tipo.trim(), numero.trim());
+        var atencionesAph = jdbc.query("""
+                SELECT datos->'persona'->>'primerNombre' AS primernombre,
+                       datos->'persona'->>'segundoNombre' AS segundonombre,
+                       datos->'persona'->>'primerApellido' AS primerapellido,
+                       datos->'persona'->>'segundoApellido' AS segundoapellido
+                FROM atencionalmaaph
+                WHERE datos->'persona'->>'tipoIdentificacion' = ?
+                  AND upper(datos->'persona'->>'numeroIdentificacion') = upper(?)
+                ORDER BY fecha_creacion DESC, id DESC
+                LIMIT 1
+                """, (rs, row) -> new ConsultaPreviaAlmaResponse.Persona(null,
+                rs.getString("primernombre"), rs.getString("segundonombre"),
+                rs.getString("primerapellido"), rs.getString("segundoapellido")), tipo.trim(), numero.trim());
         if (persona == null) {
-            var datosAlma = casosAlma.isEmpty() ? null : casosAlma.getFirst().persona();
-            return new ConsultaPreviaAlmaResponse(datosAlma != null, datosAlma,
+            var datosAlma = casosAlma.isEmpty()
+                    ? (atencionesAph.isEmpty() ? null : atencionesAph.getFirst())
+                    : casosAlma.getFirst().persona();
+            return new ConsultaPreviaAlmaResponse(!casosAlma.isEmpty() || !atencionesAph.isEmpty(), datosAlma,
                     casosAlma.isEmpty() ? sinSeguimiento : casosAlma.getFirst().seguimiento(),
                     false, null);
         }

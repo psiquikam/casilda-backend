@@ -33,7 +33,11 @@ INSERT INTO tipoidentificacion (id, codigo, nombre) VALUES
 (4, 'PA', 'Pasaporte'),
 (5, 'PPT', 'PPT'),
 (6, 'NUIP', 'NUIP'),
-(7, 'OT', 'Otro');
+(7, 'OT', 'Otro'),
+(8, 'RC', 'Registro Civil'),
+(9, 'PEP', 'Permiso Especial de Permanencia'),
+(10, 'SC', 'Salvoconducto de Permanencia'),
+(11, 'CD', 'Carné Diplomático');
 
 -- ============================================================================
 -- 4. ETNIAS
@@ -526,6 +530,36 @@ INSERT INTO vinculoudea (id, nombre) VALUES
 (13, 'Prestador de Servicios'),
 (14, 'Externo')
 ON CONFLICT (id) DO UPDATE SET nombre = EXCLUDED.nombre;
+
+-- Los nuevos vínculos conservan los IDs ya existentes en cada base.
+DO $$
+DECLARE
+    nombre_nuevo TEXT;
+    coincidencias INTEGER;
+    nuevo_id INTEGER;
+BEGIN
+    LOCK TABLE vinculoudea IN SHARE ROW EXCLUSIVE MODE;
+    FOR nombre_nuevo IN SELECT * FROM (VALUES
+        ('Contratista CIS'),
+        ('Estudiante de tecnología'),
+        ('Jubilado'),
+        ('Pensionado'),
+        ('Personal no docente'),
+        ('No tiene vínculo con la universidad'),
+        ('Egresado')
+    ) AS opciones(nombre)
+    LOOP
+        SELECT count(*) INTO coincidencias FROM vinculoudea
+        WHERE lower(trim(nombre)) = lower(trim(nombre_nuevo));
+        IF coincidencias > 1 THEN
+            RAISE EXCEPTION 'Hay más de un vínculo UdeA llamado %', nombre_nuevo;
+        END IF;
+        IF coincidencias = 0 THEN
+            SELECT COALESCE(max(id), 0) + 1 INTO nuevo_id FROM vinculoudea;
+            INSERT INTO vinculoudea (id, nombre) VALUES (nuevo_id, nombre_nuevo);
+        END IF;
+    END LOOP;
+END $$;
 
 -- ============================================================================
 -- 17. TIPOS DE SOLICITUD

@@ -75,6 +75,7 @@ class ConsultaPreviaAlmaIntegrationTest extends IntegrationTestBase {
                 + "(SELECT id FROM atencionalmaaph WHERE codigo='ALMA-2026-987651')");
         jdbc.update("DELETE FROM casopsicologia WHERE codigo='CAS-2026-987651'");
         jdbc.update("DELETE FROM atencionalmaaph WHERE codigo='ALMA-2026-987651'");
+        jdbc.update("DELETE FROM atencionalmaaph WHERE codigo='ALMA-2026-987652'");
         jdbc.update("UPDATE persona SET primernombre='Luis', segundonombre=NULL, "
                 + "primerapellido='Pérez', segundoapellido=NULL WHERE id=101");
         jdbc.update("DELETE FROM limiteconsultapreviaaph WHERE idusuario IN (1,2,3,4,5,6,8701)");
@@ -135,6 +136,26 @@ class ConsultaPreviaAlmaIntegrationTest extends IntegrationTestBase {
         jdbc.update("UPDATE casopsicologia SET estado='CERRADO' WHERE id=?", caso);
         mockMvc.perform(consulta("1000000999", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.existe").value(false))
+                .andExpect(jsonPath("$.seguimientoActivo.activo").value(false))
+                .andExpect(jsonPath("$.tieneCasoCerrado").value(false));
+    }
+
+    @Test
+    void encuentraAtencionAphPreviaAunqueNoExistaPersonaNiCasoDePsicologia() throws Exception {
+        jdbc.update("""
+                INSERT INTO atencionalmaaph (codigo,version,estado,datos,fecha_creacion,fecha_actualizacion)
+                VALUES ('ALMA-2026-987652',1,'CERRADO',
+                        '{"persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000998",
+                          "primerNombre":"Ana","primerApellido":"Gómez"}}'::jsonb,
+                        now(),now())
+                """);
+
+        mockMvc.perform(consulta("1000000998", bearer("consulta.aph@example.edu.co")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.existe").value(true))
+                .andExpect(jsonPath("$.persona.idPersona").value(nullValue()))
+                .andExpect(jsonPath("$.persona.primerNombre").value("Ana"))
+                .andExpect(jsonPath("$.persona.primerApellido").value("Gómez"))
                 .andExpect(jsonPath("$.seguimientoActivo.activo").value(false))
                 .andExpect(jsonPath("$.tieneCasoCerrado").value(false));
     }

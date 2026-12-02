@@ -24,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -71,7 +72,8 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", auth).contentType(APPLICATION_JSON).content("""
                                 {"canalIngreso":"LLAMADA","motivoConsulta":"Prueba",
                                  "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"%s",
-                                            "primerNombre":"Persona","primerApellido":"Prueba"}}
+                                            "primerNombre":"Persona","primerApellido":"Prueba",
+                                            "telefonoPrincipal":"3001234567"}}
                                 """.formatted(documento)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
                 .path("idAtencion").asText();
@@ -128,6 +130,64 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isForbidden());
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM atencionalmaaph WHERE estado='PENDIENTE_PSICOLOGIA'",
                 Integer.class));
+    }
+
+    @Test
+    @Transactional
+    void actualizaDatosEditablesDePersonaSinCambiarIdentificacionNiNombres() throws Exception {
+        jdbc.update("""
+                INSERT INTO catalogoalmaitem (catalogo,codigo,etiqueta,activo)
+                VALUES ('textos-consentimiento','prueba-v1','Texto ficticio exclusivo de prueba',true)
+                """);
+        String tecnico = bearer("derivar@example.edu.co");
+        String id = crear(tecnico, "MEDIO");
+        mockMvc.perform(post("/alma/atenciones-aph/{id}/derivaciones/psicologia", id)
+                        .header("Authorization", tecnico).contentType(APPLICATION_JSON)
+                        .content("{\"version\":2,\"consentimiento\":" + CONSENTIMIENTO + "}"))
+                .andExpect(status().isCreated());
+
+        String psicologia = bearer("profesional@udea.edu.co");
+        String base = "/alma/psicologia/novedades/{id}/persona";
+        String datos = """
+                {"fechaNacimiento":"2000-02-29","identidadGenero":"MUJER_CIS",
+                 "vinculoUniversidad":"ESTUDIANTE","telefonoPrincipal":"3001234567",
+                 "correoPersonal":"persona@example.edu.co","ciudad":"Medellín","estrato":3,
+                 "primerNombre":"No cambiar","tipoIdentificacion":"TI",
+                 "numeroIdentificacion":"9999999999"}
+                """;
+
+        mockMvc.perform(patch(base, id).header("Authorization", psicologia).contentType(APPLICATION_JSON)
+                        .content("{\"version\":3,\"persona\":" + datos + "}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.codigo").value("NOVEDAD_NO_TOMADA"));
+
+        mockMvc.perform(post("/alma/bandeja/psicologia/{id}/tomar", id)
+                        .header("Authorization", psicologia).contentType(APPLICATION_JSON)
+                        .content("{\"version\":3}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
+
+        mockMvc.perform(patch(base, id).header("Authorization", psicologia).contentType(APPLICATION_JSON)
+                        .content("{\"version\":3,\"persona\":" + datos + "}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("CONFLICTO_VERSION"));
+
+        mockMvc.perform(patch(base, id).header("Authorization", psicologia).contentType(APPLICATION_JSON)
+                        .content("{\"version\":4,\"persona\":" + datos + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(5))
+                .andExpect(jsonPath("$.persona.fechaNacimiento").value("2000-02-29"))
+                .andExpect(jsonPath("$.persona.telefonoPrincipal").value("3001234567"))
+                .andExpect(jsonPath("$.persona.primerNombre").value("Persona"))
+                .andExpect(jsonPath("$.persona.tipoIdentificacion").value("CC"))
+                .andExpect(jsonPath("$.persona.numeroIdentificacion").value("1000000001"));
+
+        mockMvc.perform(patch(base, id).header("Authorization", psicologia).contentType(APPLICATION_JSON)
+                        .content("""
+                                {"version":5,"persona":{"fechaNacimiento":"2099-01-01"}}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"))
+                .andExpect(jsonPath("$.detalles['persona.fechaNacimiento']").exists());
     }
 
     @Test
