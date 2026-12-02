@@ -1,6 +1,7 @@
 package co.edu.udea.casilda.dto.request;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
 /**
@@ -11,7 +12,7 @@ public class HechoRequest {
 
     private String fecha;
 
-    @NotBlank
+    @NotNull
     private String lugar;
 
     @NotBlank

@@ -3,11 +3,16 @@ package co.edu.udea.casilda.controller;
 import co.edu.udea.casilda.dto.request.*;
 import co.edu.udea.casilda.dto.response.AtencionResponse;
 import co.edu.udea.casilda.service.AtencionService;
+import co.edu.udea.casilda.dto.response.CompromisoNarrativoResponse;
+import co.edu.udea.casilda.dto.response.DetallePestanasAtencionResponse;
+import java.util.List;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,6 +31,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class AtencionController {
 
     private final AtencionService atencionService;
+
+    @GetMapping("/{idAtencion}/compromisos")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<List<CompromisoNarrativoResponse>> listarCompromisos(@PathVariable Long idAtencion) {
+        return ResponseEntity.ok(atencionService.listarCompromisos(idAtencion));
+    }
+
+    @GetMapping("/{idAtencion}/detalle-pestanas")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<DetallePestanasAtencionResponse> obtenerDetallePestanas(@PathVariable Long idAtencion) {
+        return ResponseEntity.ok(atencionService.obtenerDetallePestanas(idAtencion));
+    }
 
     @GetMapping("/cita/{citaId}")
     @SecurityRequirement(name = "bearerAuth")
@@ -52,6 +69,16 @@ public class AtencionController {
     public ResponseEntity<Void> registrarPestanaAcuerdos(@Valid @RequestBody PestanaAcuerdosRequest request) {
         atencionService.registrarPestanaAcuerdos(request);
         return ResponseEntity.ok().build();
+    }
+
+    @GetMapping("/{idAtencion}/consentimiento-acuerdos")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<byte[]> obtenerConsentimientoAcuerdos(@PathVariable Long idAtencion) {
+        var archivo = atencionService.obtenerConsentimientoAcuerdos(idAtencion);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"consentimiento-acuerdos.pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(archivo.getContenido());
     }
 
     @PostMapping("/pestana/8")

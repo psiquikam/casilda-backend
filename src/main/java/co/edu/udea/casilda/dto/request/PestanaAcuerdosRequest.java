@@ -9,4 +9,7 @@ public class PestanaAcuerdosRequest {
     private Boolean logroAcuerdo;
     private List<RutaAtencionRequest> rutas;
     private List<RemisionAtencionRequest> remisiones;
+    private String archivoConsentimientoNombre;
+    private String archivoConsentimientoTipo;
+    private String archivoConsentimientoContenido;
 }

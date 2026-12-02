@@ -5,6 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import java.time.Instant;
+import java.util.List;
 
 /**
  * DTO Response para listado de casos paginados
@@ -56,6 +57,7 @@ public class CasoListResponse {
     private String formaOcurrencia;
     private String ambitoOcurrencia;
     private String ambitoOcurrenciaOtro;
+    private List<PresuntoAgresorCasoResponse> agresores;
 
     // Datos de contacto
     private String celular;
