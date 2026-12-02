@@ -20,6 +20,7 @@ import co.edu.udea.casilda.repository.*;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -47,7 +48,12 @@ import java.util.stream.Collectors;
 public class SolicitudAcompanamientoService {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final ZoneId ZONA_BOGOTA = ZoneId.of("America/Bogota");
+    private ZoneId zonaHoraria;
+
+    @Value("${app.equipo-atencion.zona-horaria}")
+    void configurarZonaHoraria(String zonaHoraria) {
+        this.zonaHoraria = ZoneId.of(zonaHoraria);
+    }
 
     // Repositorios principales
     private final PersonaRepository personaRepository;
@@ -1188,7 +1194,7 @@ public class SolicitudAcompanamientoService {
             log.info("Creando cita para solicitud {} (llamada {}, unilateral={})", solicitudId, numeroDeLlamada,
                     esUnilateral);
             LocalDateTime fechaHoraCita = LocalDateTime.parse(req.getFechaCita() + "T" + req.getHoraCita());
-            if (fechaHoraCita.isBefore(LocalDateTime.now(ZONA_BOGOTA).withSecond(0).withNano(0))) {
+            if (fechaHoraCita.isBefore(LocalDateTime.now(zonaHoraria).withSecond(0).withNano(0))) {
                 throw new IllegalArgumentException("La fecha y hora de la cita no pueden estar en el pasado.");
             }
             EstadoCita estadoProgramada = estadoCitaRepository.findById(EstadoCitaEnum.PROGRAMADA.getId())
@@ -1277,7 +1283,7 @@ public class SolicitudAcompanamientoService {
 
     private LocalDateTime resolverFechaContacto(String fechaTexto) {
         if (fechaTexto == null || fechaTexto.isBlank()) {
-            return LocalDateTime.now(ZONA_BOGOTA);
+            return LocalDateTime.now(zonaHoraria);
         }
 
         String valor = fechaTexto.trim();
@@ -1288,7 +1294,7 @@ public class SolicitudAcompanamientoService {
                 return LocalDateTime.parse(valor + "T00:00:00");
             } catch (Exception ex2) {
                 log.warn("No fue posible parsear la fecha de contacto '{}', se usará fecha actual", fechaTexto);
-                return LocalDateTime.now(ZONA_BOGOTA);
+                return LocalDateTime.now(zonaHoraria);
             }
         }
     }

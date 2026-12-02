@@ -17,10 +17,13 @@ import co.edu.udea.casilda.repository.EstadoCitaRepository;
 import co.edu.udea.casilda.repository.MotivoEstadoCitaRepository;
 import co.edu.udea.casilda.repository.UsuarioRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.test.context.ConfigDataApplicationContextInitializer;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -43,6 +46,11 @@ class CitaServiceTest {
     @Mock private MotivoEstadoCitaRepository motivoEstadoCitaRepository;
     @Mock private UsuarioRepository usuarioRepository;
     @InjectMocks private CitaService service;
+
+    @BeforeEach
+    void configurarZonaHoraria() {
+        service.configurarZonaHoraria("America/Bogota");
+    }
 
     @Test
     void noPermiteCambiarCitasEnEstadoFinal() {
@@ -138,6 +146,15 @@ class CitaServiceTest {
             ReprogramarCitaRequest request = new ReprogramarCitaRequest();
             request.setFechaCita(futura.toLocalDate().toString());
             request.setHoraCita(futura.toLocalTime().toString());
+            new ApplicationContextRunner()
+                    .withInitializer(new ConfigDataApplicationContextInitializer())
+                    .withPropertyValues("CASILDA_EQUIPO_ATENCION_ZONA_HORARIA=UTC")
+                    .withBean(CitaService.class, () -> service)
+                    .run(context -> {
+                        assertEquals("UTC", context.getEnvironment().getProperty("app.equipo-atencion.zona-horaria"));
+                        assertThrows(IllegalArgumentException.class, () -> context.getBean(CitaService.class).reprogramar(1L, request));
+                    });
+            service.configurarZonaHoraria("America/Bogota");
             when(estadoCitaRepository.findById(3)).thenReturn(Optional.of(new EstadoCita(3, "Reprogramada")));
             when(citaRepository.save(cita)).thenReturn(cita);
             assertEquals(3, service.reprogramar(1L, request).getIdEstadoCita());
