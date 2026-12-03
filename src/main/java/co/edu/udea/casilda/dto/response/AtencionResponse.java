@@ -17,4 +17,6 @@ public class AtencionResponse {
     private Long id;
     private Long casoId;
     private String codigoCaso;
+    private String tipoServicio;
+    private Integer lugarEntrevistaId;
 }

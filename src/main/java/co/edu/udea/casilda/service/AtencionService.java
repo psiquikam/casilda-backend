@@ -614,6 +614,9 @@ public class AtencionService {
     private AtencionResponse mapToResponse(Atencion atencion) {
         return AtencionResponse.builder()
                 .id(atencion.getId())
+                .casoId(atencion.getCaso() != null ? atencion.getCaso().getId() : null)
+                .tipoServicio(atencion.getTipoServicio() != null ? atencion.getTipoServicio().getNombre() : null)
+                .lugarEntrevistaId(atencion.getLugarEntrevista() != null ? atencion.getLugarEntrevista().getId() : null)
                 .build();
     }
 
