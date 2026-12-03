@@ -188,7 +188,8 @@ La atención APH admite un único PDF de hasta 10 MiB, en estado `BORRADOR` o
 `app.reportes.evidencias.directorio`; ese directorio debe ser persistente y
 privado. Subirlo o eliminarlo incrementa la versión de la atención.
 El Tomcat embebido acepta descartar hasta 25 MiB de una solicitud rechazada para
-que el cliente pueda recibir el error 413. En un Tomcat externo, configurar
+que el cliente pueda recibir el error 413; esto no aumenta el límite de 10 MiB
+por archivo. En un Tomcat externo, configurar
 `maxSwallowSize="26214400"` en el conector HTTP; la propiedad de Spring solo
 configura el Tomcat embebido.
 
@@ -495,42 +496,6 @@ Endpoints protegidos, disponibles para los roles `ADMIN` y `GESTOR_CONTENIDO`:
 - `database/initial_data.sql` (configuración inicial de roles, endpoints y permisos)
 - `database/insert_usuarios_prueba.sql` (seed de usuarios)
 - `database/update_passwords_usuarios_prueba.sql` (actualización de hashes BCrypt)
-
-### Copiar QA a PostgreSQL local
-
-Solo con autorización para manejar los datos sensibles de QA:
-
-1. En pgAdmin, selecciona la base de QA y usa **Backup** en formato **Custom**. Incluye
-   esquema y datos completos, sin filtros de objetos; guarda el archivo en una ubicación
-   protegida. El script comprueba que haya tablas y datos, pero no puede comprobar si
-   el respaldo contiene todas las tablas de QA.
-2. Detén el backend local y cierra las conexiones de pgAdmin a la base local. Usa
-   `pg_dump` y `pg_restore` de una versión compatible con el servidor y el respaldo
-   de QA (preferiblemente la misma versión mayor o una posterior).
-3. Ejecuta en Linux:
-
-   ```bash
-   bash database/restaurar_qa_en_local.sh /ruta/respaldo-qa.dump casilda postgres 5432
-   ```
-
-   Sustituye `casilda`, `postgres` y `5432` por el nombre, usuario y puerto **locales**.
-   Opcionalmente, añade como quinto argumento el directorio del respaldo local; por
-   defecto es `~/casilda-respaldos`. PostgreSQL solicitará la contraseña cuando sea
-   necesaria; también se puede usar un archivo `.pgpass` protegido.
-4. Comprueba los datos y permisos desde pgAdmin antes de reiniciar el backend.
-
-El script se conecta únicamente a `127.0.0.1`, exige confirmación, respalda la base
-local y restaura QA en una base temporal. Solo tras una restauración exitosa renombra
-la base anterior y coloca la nueva en su lugar; no termina conexiones activas. Conserva
-la base anterior y el archivo de respaldo para recuperación manual. Necesita permisos
-para crear bases, actuar como propietario y renombrar la base local.
-
-**Importante:** se omiten los propietarios y permisos del respaldo de QA. Los objetos
-restaurados pertenecen al propietario local de la base; los permisos adicionales y la
-configuración específica de la base anterior no se copian automáticamente. Extensiones
-no instaladas o restricciones de permisos pueden impedir la restauración. El respaldo
-de QA, la nueva base y las copias anteriores contienen datos sensibles: protégelos y
-elimínalos conforme a la política institucional cuando ya no se necesiten.
 
 ## Instalador para servidor Apache
 
