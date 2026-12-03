@@ -136,17 +136,23 @@ class MigracionesModulosIntegrationTest {
     }
 
     @Test
-    void migracionDeTiposDeIdentificacionEsIdempotente() {
-        ResourceDatabasePopulator migracion =
-                new ResourceDatabasePopulator(new FileSystemResource("database/update_tipos_identificacion.sql"));
-
-        migracion.execute(dataSource);
-        migracion.execute(dataSource);
+    void migracionDeTiposDeIdentificacionEsIdempotente() throws IOException {
+        String migracion = Files.readString(Path.of("database/update_tipos_identificacion.sql"));
+        jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('tipoidentificacion', 'id'), 1, true)", Long.class);
+        jdbc.execute(migracion);
+        jdbc.execute(migracion);
 
         assertEquals(4, contar("""
                 SELECT COUNT(*) FROM tipoidentificacion
                 WHERE codigo IN ('RC','PEP','SC','CD') AND activo = true
                 """));
+        Long maximo = jdbc.queryForObject("SELECT MAX(id) FROM tipoidentificacion", Long.class);
+        assertEquals(maximo, jdbc.queryForObject("SELECT last_value FROM tipoidentificacion_id_seq", Long.class));
+        long siguiente = maximo + 100;
+        jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('tipoidentificacion', 'id'), ?, true)",
+                Long.class, siguiente);
+        jdbc.execute(migracion);
+        assertEquals(siguiente, jdbc.queryForObject("SELECT last_value FROM tipoidentificacion_id_seq", Long.class));
     }
 
     private int permisos(String path, String metodo, String rol) {

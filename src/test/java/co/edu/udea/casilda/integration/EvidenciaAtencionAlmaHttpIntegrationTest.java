@@ -56,7 +56,9 @@ class EvidenciaAtencionAlmaHttpIntegrationTest extends IntegrationTestBase {
         assertEquals(HttpStatus.CREATED, subida.getStatusCode());
         String evidencia = objectMapper.readTree(subida.getBody()).path("evidencias").get(0).path("idEvidencia").asText();
         try {
-            assertEquals(HttpStatus.PAYLOAD_TOO_LARGE, subir(auth, id, 10 * 1024 * 1024 + 1).getStatusCode());
+            for (int tamano : new int[]{10 * 1024 * 1024 + 1, 24 * 1024 * 1024}) {
+                assertEquals(HttpStatus.PAYLOAD_TOO_LARGE, subir(auth, id, tamano).getStatusCode());
+            }
         } finally {
             var borrada = http.exchange(url("/alma/atenciones-aph/" + id + "/evidencias/" + evidencia),
                     HttpMethod.DELETE, new HttpEntity<>(json), String.class);
