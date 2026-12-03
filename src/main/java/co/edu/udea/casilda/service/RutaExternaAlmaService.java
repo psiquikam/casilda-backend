@@ -6,6 +6,7 @@ import co.edu.udea.casilda.model.entity.AtencionAlmaAph;
 import co.edu.udea.casilda.model.entity.RutaExternaAlma;
 import co.edu.udea.casilda.repository.CatalogoAlmaItemRepository;
 import co.edu.udea.casilda.repository.RutaExternaAlmaRepository;
+import co.edu.udea.casilda.repository.SeguimientoRemisionAlmaRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +35,8 @@ public class RutaExternaAlmaService {
     private final AtencionAlmaService atencionService;
     private final RutaExternaAlmaRepository rutas;
     private final CatalogoAlmaItemRepository catalogos;
+    private final SeguimientoRemisionAlmaRepository seguimientos;
+    private final ValidacionSeguimientoRemisionAlma validacionSeguimiento;
 
     @Transactional
     public RutaExternaAlmaResponse crear(JsonNode request, Authentication auth) {
@@ -134,6 +137,29 @@ public class RutaExternaAlmaService {
         Instant ahora = Instant.now();
         atencionService.registrarEvento(atencion, atencionService.usuario(auth), "ACTUALIZACION", ahora);
         log.info("Actualizada ruta externa {} para atención {}", codigo, atencion.getCodigo());
+        return RutaExternaAlmaResponse.desde(ruta);
+    }
+
+    @Transactional
+    public RutaExternaAlmaResponse agregarSeguimiento(String codigo, JsonNode request, Authentication auth) {
+        atencionService.verificarRol(auth, ROLES);
+        long id = idRuta(codigo);
+        String codigoAtencion = rutas.findCodigoAtencionById(id).orElseThrow(this::noEncontrada);
+        AtencionAlmaAph atencion = atencionService.contextoAphPropietario("ATENCION_APH", codigoAtencion, auth, true);
+        atencionService.verificarAbiertaParaRutas(atencion);
+        RutaExternaAlma ruta = rutas.findByIdForUpdate(id).orElseThrow(this::noEncontrada);
+        if ("CERRADA".equals(ruta.getEstado())) {
+            throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "ATENCION_NO_EDITABLE",
+                    "La ruta cerrada no se puede modificar.", Map.of("estado", ruta.getEstado()));
+        }
+        Instant ahora = Instant.now();
+        var seguimiento = validacionSeguimiento.crear(request, auth, ahora);
+        seguimiento.setRuta(ruta);
+        ruta.getSeguimientos().add(seguimiento);
+        seguimientos.saveAndFlush(seguimiento);
+        ruta.setVersion(ruta.getVersion() + 1);
+        atencionService.registrarEvento(atencion, seguimiento.getAutor(), "ACTUALIZACION", ahora);
+        log.info("Registrada novedad de ruta externa {}", codigo);
         return RutaExternaAlmaResponse.desde(ruta);
     }
 

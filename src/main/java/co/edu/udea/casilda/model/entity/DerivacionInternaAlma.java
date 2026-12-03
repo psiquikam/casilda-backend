@@ -9,6 +9,8 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "derivacioninternaalma")
@@ -23,6 +25,15 @@ public class DerivacionInternaAlma {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "idatencion", nullable = false, updatable = false)
     private AtencionAlmaAph atencion;
+
+    @Column(nullable = false)
+    private Integer version = 1;
+
+    @Column(nullable = false, length = 30)
+    private String estado = "REGISTRADA";
+
+    @Column(length = 500)
+    private String resultado;
 
     @Column(nullable = false, length = 80)
     private String destino;
@@ -39,4 +50,8 @@ public class DerivacionInternaAlma {
 
     @Column(name = "fecharegistro", nullable = false, updatable = false)
     private Instant fechaRegistro;
+
+    @OneToMany(mappedBy = "derivacion", fetch = FetchType.LAZY)
+    @OrderBy("fechaHora ASC, id ASC")
+    private List<SeguimientoRemisionAlma> seguimientos = new ArrayList<>();
 }

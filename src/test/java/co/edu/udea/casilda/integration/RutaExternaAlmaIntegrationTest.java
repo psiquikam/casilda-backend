@@ -11,6 +11,8 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,7 +29,7 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
     @Autowired private EntityManager entityManager;
 
     @BeforeEach
-    void preparar() {
+    void preparar() throws Exception {
         jdbc.execute("SELECT setval(pg_get_serial_sequence('endpoint', 'id'), (SELECT MAX(id) FROM endpoint))");
         ResourceDatabasePopulator scripts = new ResourceDatabasePopulator(
                 new FileSystemResource("database/update_add_rol_tecnico_aph.sql"),
@@ -37,6 +39,9 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
                 new FileSystemResource("database/update_rutas_linea_123_alma.sql"));
         scripts.execute(dataSource);
         scripts.execute(dataSource);
+        String migracion = Files.readString(Path.of("database/update_seguimientos_remisiones_alma.sql"))
+                .replace("\nBEGIN;\n", "\n").replace("\nCOMMIT;", "\n");
+        jdbc.execute(migracion);
         int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='TECNICO_APH'", Integer.class);
         for (int id : new int[]{9601, 9602}) {
             jdbc.update("""
@@ -46,6 +51,47 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
                     """, id, "rutas" + id + "@example.edu.co", "Tecnico " + id, rol);
             jdbc.update("INSERT INTO usuariorol (idusuario,idrol) VALUES (?,?)", id, rol);
         }
+    }
+
+    @Test
+    @Transactional
+    void agregaNovedadesSinCambiarEstadoYRespetaElCierre() throws Exception {
+        String auth = bearer("rutas9601@example.edu.co");
+        String atencion = crearAtencion(auth);
+        String consentimiento = "{\"otorgado\":true,\"medio\":\"VERBAL\",\"fechaRegistro\":\"2026-01-01T10:00:00Z\"}";
+        String id = objectMapper.readTree(mockMvc.perform(post("/alma/rutas-externas")
+                        .header("Authorization", auth).contentType(APPLICATION_JSON)
+                        .content(solicitud(atencion, "FISCALIA", consentimiento, false)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("idRuta").asText();
+        String novedad = "{\"fechaHora\":\"2026-01-02T10:00:00Z\",\"novedad\":\"La entidad respondió\"}";
+        mockMvc.perform(post("/alma/rutas-externas/{id}/seguimientos", id)
+                        .header("Authorization", auth).contentType(APPLICATION_JSON)
+                        .content(novedad.replace("La entidad respondió", "abc")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detalles.novedad").exists());
+        mockMvc.perform(post("/alma/rutas-externas/{id}/seguimientos", id)
+                        .header("Authorization", auth).contentType(APPLICATION_JSON).content(novedad))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.estado").value("ACTIVADA"))
+                .andExpect(jsonPath("$.version").value(2)).andExpect(jsonPath("$.seguimientos", hasSize(1)));
+        mockMvc.perform(post("/alma/rutas-externas/{id}/seguimientos", id)
+                        .header("Authorization", auth).contentType(APPLICATION_JSON)
+                        .content(novedad.replace("2026-01-02T10:00:00Z", java.time.Instant.now().plusSeconds(120).toString())))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detalles.fechaHora").exists());
+        mockMvc.perform(post("/alma/rutas-externas/{id}/seguimientos", id)
+                        .header("Authorization", auth).contentType(APPLICATION_JSON)
+                        .content(novedad.replace("2026-01-02", "2026-01-01")
+                                .replace("La entidad respondió", "Primera novedad")))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(3))
+                .andExpect(jsonPath("$.seguimientos", hasSize(2)))
+                .andExpect(jsonPath("$.seguimientos[0].novedad").value("Primera novedad"));
+        mockMvc.perform(get("/alma/atenciones-aph/{id}", atencion).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rutasExternas[0].seguimientos", hasSize(2)));
+        mockMvc.perform(patch("/alma/rutas-externas/{id}", id).header("Authorization", auth)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"version\":3,\"estado\":\"CERRADA\",\"resultado\":\"ATENDIDA\"}"))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/alma/rutas-externas/{id}/seguimientos", id)
+                        .header("Authorization", auth).contentType(APPLICATION_JSON).content(novedad))
+                .andExpect(status().isUnprocessableEntity());
     }
 
     private String crearAtencion(String auth) throws Exception {

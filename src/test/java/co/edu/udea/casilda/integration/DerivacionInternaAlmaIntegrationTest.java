@@ -11,11 +11,14 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -26,7 +29,7 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
     @Autowired private EntityManager entityManager;
 
     @BeforeEach
-    void preparar() {
+    void preparar() throws Exception {
         jdbc.execute("SELECT setval(pg_get_serial_sequence('endpoint', 'id'), (SELECT MAX(id) FROM endpoint))");
         ResourceDatabasePopulator scripts = new ResourceDatabasePopulator(
                 new FileSystemResource("database/update_add_rol_tecnico_aph.sql"),
@@ -35,6 +38,10 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
                 new FileSystemResource("database/insert_catalogos_aph.sql"));
         scripts.execute(dataSource);
         scripts.execute(dataSource);
+        String migracion = Files.readString(Path.of("database/update_seguimientos_remisiones_alma.sql"))
+                .replace("\nBEGIN;\n", "\n").replace("\nCOMMIT;", "\n");
+        jdbc.execute(migracion);
+        jdbc.execute(migracion);
         int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='TECNICO_APH'", Integer.class);
         for (int id : new int[]{9701, 9702}) {
             jdbc.update("""
@@ -44,6 +51,82 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
                     """, id, "derivacion" + id + "@example.edu.co", "Tecnico " + id, rol);
             jdbc.update("INSERT INTO usuariorol (idusuario,idrol) VALUES (?,?)", id, rol);
         }
+    }
+
+    @Test
+    @Transactional
+    void registraNovedadesYCierraConVersionSinPerderHistorial() throws Exception {
+        String auth = bearer("derivacion9701@example.edu.co");
+        String otro = bearer("derivacion9702@example.edu.co");
+        String atencion = crearAtencion(auth);
+        String id = objectMapper.readTree(mockMvc.perform(post("/alma/derivaciones/internas")
+                        .header("Authorization", auth).contentType(APPLICATION_JSON)
+                        .content(solicitud(atencion, "EA", false, CONSENTIMIENTO)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(1))
+                .andReturn().getResponse().getContentAsString()).path("idDerivacion").asText();
+        String novedad = "{\"fechaHora\":\"2026-01-02T10:00:00Z\",\"novedad\":\"Se contactó la dependencia\"}";
+        mockMvc.perform(post("/alma/derivaciones/internas/{id}/seguimientos", id)
+                        .header("Authorization", otro).contentType(APPLICATION_JSON).content(novedad))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/alma/derivaciones/internas/{id}/seguimientos", id)
+                        .header("Authorization", auth).contentType(APPLICATION_JSON)
+                        .content(novedad.replace("2026-01-02", "2999-01-02")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detalles.fechaHora").exists());
+        jdbc.update("UPDATE atencionalmaaph SET estado='PENDIENTE_PSICOLOGIA' WHERE codigo=?", atencion);
+        entityManager.clear();
+        mockMvc.perform(post("/alma/derivaciones/internas/{id}/seguimientos", id)
+                        .header("Authorization", auth).contentType(APPLICATION_JSON).content(novedad))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(2))
+                .andExpect(jsonPath("$.seguimientos", hasSize(1)))
+                .andExpect(jsonPath("$.seguimientos[0].novedad").value("Se contactó la dependencia"))
+                .andExpect(jsonPath("$.seguimientos[0].autor").value("Tecnico 9701"));
+        mockMvc.perform(get("/alma/derivaciones/internas").header("Authorization", auth)
+                        .param("tipoContexto", "ATENCION_APH").param("idContexto", atencion))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].seguimientos", hasSize(1)));
+        mockMvc.perform(patch("/alma/derivaciones/internas/{id}", id).header("Authorization", auth)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"version\":1,\"estado\":\"CERRADA\",\"resultado\":\"Atendida\"}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.codigo").value("CONFLICTO_VERSION"));
+        mockMvc.perform(patch("/alma/derivaciones/internas/{id}", id).header("Authorization", auth)
+                        .contentType(APPLICATION_JSON)
+                        .content("{\"version\":2,\"estado\":\"CERRADA\",\"resultado\":\"Atendida\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("CERRADA"))
+                .andExpect(jsonPath("$.version").value(3)).andExpect(jsonPath("$.seguimientos", hasSize(1)));
+        mockMvc.perform(post("/alma/derivaciones/internas/{id}/seguimientos", id)
+                        .header("Authorization", auth).contentType(APPLICATION_JSON).content(novedad))
+                .andExpect(status().isUnprocessableEntity());
+        mockMvc.perform(post("/alma/derivaciones/internas/DER-999999/seguimientos")
+                        .header("Authorization", auth).contentType(APPLICATION_JSON).content(novedad))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.codigo").value("DERIVACION_NO_ENCONTRADA"));
+    }
+
+    @Test
+    @Transactional
+    void migracionConservaDerivacionesExistentes() throws Exception {
+        String auth = bearer("derivacion9701@example.edu.co");
+        String atencion = crearAtencion(auth);
+        mockMvc.perform(post("/alma/derivaciones/internas").header("Authorization", auth)
+                        .contentType(APPLICATION_JSON).content(solicitud(atencion, "EA", false, CONSENTIMIENTO)))
+                .andExpect(status().isCreated());
+        entityManager.flush();
+        entityManager.clear();
+        jdbc.execute("ALTER TABLE derivacioninternaalma ALTER COLUMN version DROP NOT NULL");
+        jdbc.execute("ALTER TABLE derivacioninternaalma ALTER COLUMN estado DROP NOT NULL");
+        jdbc.update("UPDATE derivacioninternaalma SET version=NULL, estado=NULL");
+        String migracion = Files.readString(Path.of("database/update_seguimientos_remisiones_alma.sql"))
+                .replace("\nBEGIN;\n", "\n").replace("\nCOMMIT;", "\n");
+        jdbc.execute(migracion);
+        jdbc.update("""
+                INSERT INTO derivacioninternaalma (idatencion,destino,motivo,peligroinminente,fecharegistro)
+                SELECT id, 'EA', 'Registro anterior', false, CURRENT_TIMESTAMP
+                FROM atencionalmaaph WHERE codigo=?
+                """, atencion);
+        mockMvc.perform(get("/alma/derivaciones/internas").header("Authorization", auth)
+                        .param("tipoContexto", "ATENCION_APH").param("idContexto", atencion))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].version").value(1))
+                .andExpect(jsonPath("$[0].estado").value("REGISTRADA"))
+                .andExpect(jsonPath("$[1].version").value(1))
+                .andExpect(jsonPath("$[1].estado").value("REGISTRADA"));
     }
 
     private String crearAtencion(String auth) throws Exception {

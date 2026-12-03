@@ -172,6 +172,13 @@ compatibilidad con clientes que no muestran ese campo. Las constancias
 `SIN_DECISION` y `NO_APLICA` no requieren motivo ni consentimiento; las externas
 se registran cerradas para no impedir el cierre de la atención.
 
+Para habilitar novedades de remisiones y cierre de derivaciones internas, ejecutar
+`database/update_seguimientos_remisiones_alma.sql` antes de desplegar esta versión.
+Conserva las derivaciones existentes como `REGISTRADA` y registra los permisos de
+ADMIN y TECNICO_APH; volver a ejecutarlo si el rol técnico se crea después. Las
+novedades y el cierre requieren que la atención siga abierta y que el técnico sea
+su responsable. Las constancias sin derivación no admiten novedades ni cierre.
+
 La migración consolidada crea el rol `TECNICO_APH` y los permisos vigentes de lectura
 de maestros para los roles que ya existan. El patrón `/maestros/**` cubre los GET
 actuales y futuros bajo ese prefijo, incluidos catálogos paginados; no agrega permisos

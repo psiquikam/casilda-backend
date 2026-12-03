@@ -10,6 +10,8 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "rutaexternaalma")
@@ -52,4 +54,8 @@ public class RutaExternaAlma {
 
     @Column(name = "fecharegistro", nullable = false, updatable = false)
     private Instant fechaRegistro;
+
+    @OneToMany(mappedBy = "ruta", fetch = FetchType.LAZY)
+    @OrderBy("fechaHora ASC, id ASC")
+    private List<SeguimientoRemisionAlma> seguimientos = new ArrayList<>();
 }
