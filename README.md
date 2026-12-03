@@ -157,6 +157,21 @@ Los scripts granulares `update_*_aph.sql` se conservan como fixtures para las pr
 de integración que validan cada permiso o cambio por separado. No ejecutarlos uno a
 uno como migración de despliegue ni junto con el archivo consolidado.
 
+Para habilitar las nuevas variantes de Línea 123 en el catálogo de rutas externas,
+ejecutar `database/update_rutas_linea_123_alma.sql` después de cargar los catálogos
+APH y aplicar el hotfix de catálogos. El código anterior `LINEA_123` se conserva
+como dato histórico; solo las dos líneas de atención a mujeres y el código anterior
+admiten la excepción de consentimiento por peligro inminente.
+
+Después de esos scripts, ejecutar `database/update_contrato_front_linea_alma.sql`
+antes de habilitar el tráfico: alinea los códigos con el frontend, conserva inactivos
+los códigos anteriores y permite registrar constancias sin motivo. El catálogo
+de identidades de género replica el listado provisional del frontend y queda sujeto
+a aprobación. La opción de parentesco `OTRO` acepta una descripción opcional para
+compatibilidad con clientes que no muestran ese campo. Las constancias
+`SIN_DECISION` y `NO_APLICA` no requieren motivo ni consentimiento; las externas
+se registran cerradas para no impedir el cierre de la atención.
+
 La migración consolidada crea el rol `TECNICO_APH` y los permisos vigentes de lectura
 de maestros para los roles que ya existan. El patrón `/maestros/**` cubre los GET
 actuales y futuros bajo ese prefijo, incluidos catálogos paginados; no agrega permisos

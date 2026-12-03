@@ -24,6 +24,7 @@ import java.util.Set;
 @Slf4j
 public class DerivacionInternaAlmaService {
     private static final Set<String> ROLES = Set.of("TECNICO_APH", "ADMIN");
+    static final Set<String> SIN_DERIVACION = Set.of("SIN_DECISION", "NO_APLICA");
     private final AtencionAlmaService atencionService;
     private final DerivacionInternaAlmaRepository derivaciones;
     private final CatalogoAlmaItemRepository catalogos;
@@ -42,11 +43,14 @@ public class DerivacionInternaAlmaService {
         atencionService.verificarAbiertaParaRutas(atencion);
         String destino = datos.path("destino").asText(null);
         if (!StringUtils.hasText(destino)
-                || catalogos.findByCatalogoAndCodigoAndActivoTrue("destinos-internos", destino).isEmpty()) {
+                || (catalogos.findByCatalogoAndCodigoAndActivoTrue("destinos-internos", destino).isEmpty()
+                && catalogos.findByCatalogoAndCodigoAndActivoTrue("destinos-internos-aph", destino).isEmpty())) {
             throw atencionService.validacion(Map.of("destino", "Seleccione un destino activo."));
         }
         String motivo = datos.path("motivo").asText(null);
-        if (!StringUtils.hasText(motivo) || motivo.trim().length() < 5 || motivo.length() > 500) {
+        boolean sinDerivacion = SIN_DERIVACION.contains(destino);
+        if ((!sinDerivacion && !StringUtils.hasText(motivo))
+                || (StringUtils.hasText(motivo) && (motivo.trim().length() < 5 || motivo.length() > 500))) {
             throw atencionService.validacion(Map.of("motivo", "Ingrese un motivo de 5 a 500 caracteres."));
         }
         boolean peligro = datos.path("peligroInminente").asBoolean(false);
@@ -55,13 +59,13 @@ public class DerivacionInternaAlmaService {
         }
         Instant ahora = Instant.now();
         JsonNode consentimiento = datos.get("consentimiento");
-        if (!peligro || (consentimiento != null && !consentimiento.isNull())) {
+        if ((!peligro && !sinDerivacion) || (consentimiento != null && !consentimiento.isNull())) {
             atencionService.validarConsentimiento(consentimiento, ahora, false);
         }
         DerivacionInternaAlma derivacion = new DerivacionInternaAlma();
         derivacion.setAtencion(atencion);
         derivacion.setDestino(destino);
-        derivacion.setMotivo(motivo);
+        derivacion.setMotivo(StringUtils.hasText(motivo) ? motivo : null);
         derivacion.setPeligroInminente(peligro);
         derivacion.setConsentimiento(consentimiento == null || consentimiento.isNull() ? null : consentimiento.deepCopy());
         derivacion.setFechaRegistro(ahora);

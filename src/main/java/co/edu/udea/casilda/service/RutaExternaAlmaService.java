@@ -29,6 +29,8 @@ import java.util.Set;
 public class RutaExternaAlmaService {
     private static final Set<String> ROLES = Set.of("TECNICO_APH", "ADMIN");
     private static final Set<String> ESTADOS = Set.of("ACTIVADA", "EN_SEGUIMIENTO", "CERRADA");
+    private static final Set<String> RUTAS_PELIGRO_INMINENTE = Set.of(
+            "LINEA_123", "LINEA_123_AGENCIA_MUJER", "LINEA_123_MUJER_ANTIOQUIA");
     private final AtencionAlmaService atencionService;
     private final RutaExternaAlmaRepository rutas;
     private final CatalogoAlmaItemRepository catalogos;
@@ -46,12 +48,15 @@ public class RutaExternaAlmaService {
                 datos.path("idContexto").asText(null), auth, true);
         atencionService.verificarAbiertaParaRutas(atencion);
         String entidad = datos.path("entidad").asText(null);
+        boolean sinDerivacion = entidad != null && DerivacionInternaAlmaService.SIN_DERIVACION.contains(entidad);
         if (!StringUtils.hasText(entidad)
-                || catalogos.findByCatalogoAndCodigoAndActivoTrue("rutas-externas", entidad).isEmpty()) {
+                || (catalogos.findByCatalogoAndCodigoAndActivoTrue("rutas-externas", entidad).isEmpty()
+                && !(sinDerivacion && catalogos.findByCatalogoAndCodigoAndActivoTrue("destinos-internos", entidad).isPresent()))) {
             throw atencionService.validacion(Map.of("entidad", "Seleccione una entidad activa."));
         }
         String motivo = datos.path("motivo").asText(null);
-        if (!StringUtils.hasText(motivo) || motivo.trim().length() < 5 || motivo.length() > 500) {
+        if ((!sinDerivacion && !StringUtils.hasText(motivo))
+                || (StringUtils.hasText(motivo) && (motivo.trim().length() < 5 || motivo.length() > 500))) {
             throw atencionService.validacion(Map.of("motivo", "Ingrese un motivo de 5 a 500 caracteres."));
         }
         LocalDate fecha;
@@ -61,21 +66,21 @@ public class RutaExternaAlmaService {
             throw atencionService.validacion(Map.of("fechaActivacion", "Ingrese una fecha válida en formato AAAA-MM-DD."));
         }
         boolean peligro = datos.path("peligroInminente").asBoolean(false);
-        if (peligro && !"LINEA_123".equals(entidad)) {
+        if (peligro && !RUTAS_PELIGRO_INMINENTE.contains(entidad)) {
             throw atencionService.validacion(Map.of("peligroInminente", "La excepción solo aplica a Línea 123."));
         }
         Instant ahora = Instant.now();
         JsonNode consentimiento = datos.get("consentimiento");
-        if (!peligro || (consentimiento != null && !consentimiento.isNull())) {
+        if ((!peligro && !sinDerivacion) || (consentimiento != null && !consentimiento.isNull())) {
             atencionService.validarConsentimiento(consentimiento, ahora, false);
         }
         RutaExternaAlma ruta = new RutaExternaAlma();
         ruta.setAtencion(atencion);
         ruta.setVersion(1);
         ruta.setEntidad(entidad);
-        ruta.setMotivo(motivo);
+        ruta.setMotivo(StringUtils.hasText(motivo) ? motivo : null);
         ruta.setFechaActivacion(fecha);
-        ruta.setEstado("ACTIVADA");
+        ruta.setEstado(sinDerivacion ? "CERRADA" : "ACTIVADA");
         ruta.setPeligroInminente(peligro);
         ruta.setConsentimiento(consentimiento == null || consentimiento.isNull() ? null : consentimiento.deepCopy());
         ruta.setFechaRegistro(ahora);

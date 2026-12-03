@@ -1,6 +1,7 @@
 package co.edu.udea.casilda.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,6 +24,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DataSource dataSource;
+    @Autowired private EntityManager entityManager;
 
     @BeforeEach
     void preparar() {
@@ -31,7 +33,8 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
                 new FileSystemResource("database/update_add_rol_tecnico_aph.sql"),
                 new FileSystemResource("database/update_permisos_borrador_alma_aph.sql"),
                 new FileSystemResource("database/update_permisos_rutas_externas_aph.sql"),
-                new FileSystemResource("database/insert_catalogos_aph.sql"));
+                new FileSystemResource("database/insert_catalogos_aph.sql"),
+                new FileSystemResource("database/update_rutas_linea_123_alma.sql"));
         scripts.execute(dataSource);
         scripts.execute(dataSource);
         int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='TECNICO_APH'", Integer.class);
@@ -61,6 +64,48 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
                  "motivo":"Motivo ficticio","fechaActivacion":"2026-11-17",
                  "peligroInminente":%s,"consentimiento":%s}
                 """.formatted(id, entidad, peligro, consentimiento);
+    }
+
+    @Test
+    @Transactional
+    void constanciasSinMotivoNiConsentimientoNoBloqueanElCierre() throws Exception {
+        jdbc.update("""
+                INSERT INTO catalogoalmaitem (catalogo,codigo,etiqueta,activo)
+                VALUES ('rutas-externas','SIN_DECISION','Sin decisión',true)
+                ON CONFLICT (catalogo,codigo) DO UPDATE SET activo=true
+                """);
+        String auth = bearer("rutas9601@example.edu.co");
+        String atencion = crearAtencion(auth);
+        for (String entidad : new String[]{"SIN_DECISION", "NO_APLICA"}) {
+            String payload = """
+                    {"tipoContexto":"ATENCION_APH","idContexto":"%s","entidad":"%s",
+                     "fechaActivacion":"2026-11-17"}
+                    """.formatted(atencion, entidad);
+            mockMvc.perform(post("/alma/rutas-externas").header("Authorization", auth)
+                            .contentType(APPLICATION_JSON).content(payload))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.entidad").value(entidad))
+                    .andExpect(jsonPath("$.estado").value("CERRADA"))
+                    .andExpect(jsonPath("$.motivo").doesNotExist())
+                    .andExpect(jsonPath("$.consentimiento").doesNotExist());
+        }
+        mockMvc.perform(post("/alma/rutas-externas").header("Authorization", auth)
+                        .contentType(APPLICATION_JSON)
+                        .content(solicitud(atencion, "SIN_DECISION", "{\"otorgado\":false}", false)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.codigo").value("CONSENTIMIENTO_REQUERIDO"));
+        assertEquals(2, jdbc.queryForObject("""
+                SELECT count(*) FROM rutaexternaalma
+                WHERE motivo IS NULL AND consentimiento IS NULL AND estado='CERRADA'
+                """, Integer.class));
+        jdbc.execute("SELECT setval(pg_get_serial_sequence('endpoint', 'id'), (SELECT MAX(id) FROM endpoint))");
+        new ResourceDatabasePopulator(new FileSystemResource("database/update_permisos_cierre_alma_aph.sql"))
+                .execute(dataSource);
+        jdbc.update("UPDATE atencionalmaaph SET estado='EN_GESTION_APH' WHERE codigo=?", atencion);
+        entityManager.clear();
+        mockMvc.perform(post("/alma/atenciones-aph/{id}/cierre", atencion)
+                        .header("Authorization", auth).contentType(APPLICATION_JSON)
+                        .content("{\"version\":1,\"motivo\":\"ORIENTACION_BRINDADA\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("CERRADO"));
     }
 
     @Test
@@ -158,6 +203,30 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(patch("/alma/rutas-externas/RUT-999999").header("Authorization", auth)
                         .contentType(APPLICATION_JSON).content("{\"version\":1,\"estado\":\"ACTIVADA\"}"))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.codigo").value("RUTA_NO_ENCONTRADA"));
+    }
+
+    @Test
+    @Transactional
+    void variantesDeLinea123AdmitenLaExcepcionSoloParaLasDosRutasAutorizadas() throws Exception {
+        String auth = bearer("rutas9601@example.edu.co");
+        String atencion = crearAtencion(auth);
+        for (String ruta : new String[]{"LINEA_123_AGENCIA_MUJER", "LINEA_123_MUJER_ANTIOQUIA"}) {
+            mockMvc.perform(post("/alma/rutas-externas").header("Authorization", auth)
+                            .contentType(APPLICATION_JSON).content(solicitud(atencion, ruta, "null", true)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.entidad").value(ruta))
+                    .andExpect(jsonPath("$.peligroInminente").value(true));
+        }
+        mockMvc.perform(post("/alma/rutas-externas").header("Authorization", auth)
+                        .contentType(APPLICATION_JSON)
+                        .content(solicitud(atencion, "MODULO_DIVERSO_123", "null", true)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detalles.peligroInminente").exists());
+        mockMvc.perform(post("/alma/rutas-externas").header("Authorization", auth)
+                        .contentType(APPLICATION_JSON)
+                        .content(solicitud(atencion, "LINEA_123_AGENCIA_MUJER", "null", false)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.codigo").value("CONSENTIMIENTO_REQUERIDO"));
     }
 
     @Test

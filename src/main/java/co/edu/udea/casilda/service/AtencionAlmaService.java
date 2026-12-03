@@ -47,7 +47,7 @@ public class AtencionAlmaService {
     private static final Set<String> CAMPOS = Set.of(
             "canalIngreso", "persona", "solicitante", "motivoConsulta", "notaAph",
             "lugarOcurrencia", "aceptaPsicologia");
-    private static final Set<String> CAMPOS_PERSONA = Set.of("tipoIdentificacion", "numeroIdentificacion",
+    static final Set<String> CAMPOS_PERSONA = Set.of("tipoIdentificacion", "numeroIdentificacion",
             "primerNombre", "segundoNombre", "primerApellido", "segundoApellido",
             "fechaNacimiento", "identidadGenero", "vinculoUniversidad",
             "telefonoPrincipal", "correoPersonal", "ciudad", "estrato");
@@ -425,10 +425,6 @@ public class AtencionAlmaService {
             if (Boolean.TRUE.equals(solicitante.getEsTercero())
                     && !StringUtils.hasText(solicitante.getParentesco())) {
                 errores.put("solicitante.parentesco", "Seleccione la relación con la persona atendida.");
-            }
-            if ("OTRO".equals(solicitante.getParentesco())
-                    && !StringUtils.hasText(solicitante.getParentescoOtro())) {
-                errores.put("solicitante.parentescoOtro", "Especifique cuál es la relación.");
             }
         }
         if (!errores.isEmpty()) {

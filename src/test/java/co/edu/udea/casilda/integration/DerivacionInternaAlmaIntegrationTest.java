@@ -69,6 +69,53 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
 
     @Test
     @Transactional
+    void registraConstanciasSinMotivoNiConsentimiento() throws Exception {
+        jdbc.update("""
+                INSERT INTO catalogoalmaitem (catalogo,codigo,etiqueta,activo)
+                VALUES ('destinos-internos','SIN_DECISION','Sin decisión',true)
+                ON CONFLICT (catalogo,codigo) DO UPDATE SET activo=true
+                """);
+        String auth = bearer("derivacion9701@example.edu.co");
+        String atencion = crearAtencion(auth);
+        for (String destino : new String[]{"SIN_DECISION", "NO_APLICA"}) {
+            String payload = """
+                    {"tipoContexto":"ATENCION_APH","idContexto":"%s","destino":"%s"}
+                    """.formatted(atencion, destino);
+            mockMvc.perform(post("/alma/derivaciones/internas").header("Authorization", auth)
+                            .contentType(APPLICATION_JSON).content(payload))
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.destino").value(destino))
+                    .andExpect(jsonPath("$.motivo").doesNotExist())
+                    .andExpect(jsonPath("$.consentimiento").doesNotExist());
+        }
+        mockMvc.perform(post("/alma/derivaciones/internas").header("Authorization", auth)
+                        .contentType(APPLICATION_JSON).content(solicitud(atencion, "SIN_DECISION", false, "{\"otorgado\":false}")))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.codigo").value("CONSENTIMIENTO_REQUERIDO"));
+        assertEquals(2, jdbc.queryForObject(
+                "SELECT count(*) FROM derivacioninternaalma WHERE motivo IS NULL AND consentimiento IS NULL",
+                Integer.class));
+    }
+
+    @Test
+    @Transactional
+    void admiteDestinoExclusivoDeAph() throws Exception {
+        jdbc.update("UPDATE catalogoalmaitem SET activo=false WHERE catalogo='destinos-internos' AND codigo='BIENESTAR_FACULTAD'");
+        jdbc.update("""
+                INSERT INTO catalogoalmaitem (catalogo,codigo,etiqueta,activo)
+                VALUES ('destinos-internos-aph','BIENESTAR_FACULTAD','Bienestar',true)
+                ON CONFLICT (catalogo,codigo) DO UPDATE SET activo=true
+                """);
+        String auth = bearer("derivacion9701@example.edu.co");
+        String atencion = crearAtencion(auth);
+        mockMvc.perform(post("/alma/derivaciones/internas").header("Authorization", auth)
+                        .contentType(APPLICATION_JSON)
+                        .content(solicitud(atencion, "BIENESTAR_FACULTAD", false, CONSENTIMIENTO)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.destino").value("BIENESTAR_FACULTAD"));
+    }
+
+    @Test
+    @Transactional
     void registraYListaSinSimularEntregaYAudita() throws Exception {
         String auth = bearer("derivacion9701@example.edu.co");
         String atencion = crearAtencion(auth);

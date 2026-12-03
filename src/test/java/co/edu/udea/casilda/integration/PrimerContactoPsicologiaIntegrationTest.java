@@ -110,6 +110,33 @@ class PrimerContactoPsicologiaIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    void conservaYActualizaCaracterizacionAlRegistrarPrimerContacto() throws Exception {
+        String id = "ALMA-2090-000020";
+        novedad(id, "1234567890", 1L);
+        jdbc.update("""
+                UPDATE atencionalmaaph
+                SET datos = jsonb_set(datos, '{persona}',
+                    (datos->'persona') || '{"fechaNacimiento":"2000-02-29",
+                     "identidadGenero":"IDENTIDAD_PREVIA","vinculoUniversidad":"ESTUDIANTE"}'::jsonb)
+                WHERE codigo=?
+                """, id);
+        var request = (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(REQUEST);
+        var persona = (com.fasterxml.jackson.databind.node.ObjectNode) request.get("persona");
+        persona.put("identidadGenero", "IDENTIDAD_NUEVA");
+        persona.put("vinculoUniversidad", "EGRESADO");
+
+        String admin = bearer("admin@udea.edu.co");
+        registrar(id, admin, objectMapper.writeValueAsString(request)).andExpect(status().isCreated());
+
+        mockMvc.perform(get("/alma/atenciones-aph/{id}", id).header("Authorization", admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.persona.fechaNacimiento").value("2000-02-29"))
+                .andExpect(jsonPath("$.persona.identidadGenero").value("IDENTIDAD_NUEVA"))
+                .andExpect(jsonPath("$.persona.vinculoUniversidad").value("EGRESADO"))
+                .andExpect(jsonPath("$.persona.numeroIdentificacion").value("1234567890"));
+    }
+
+    @Test
     void permiteCasoSinPersonaYExigeDecisionExplicitaParaRecontacto() throws Exception {
         novedad("ALMA-2090-000002", "1234567891", 1L);
         novedad("ALMA-2090-000003", "1234567891", 1L);

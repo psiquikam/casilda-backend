@@ -27,7 +27,7 @@ public class DerivacionInternaAlma {
     @Column(nullable = false, length = 80)
     private String destino;
 
-    @Column(nullable = false, length = 500)
+    @Column(length = 500)
     private String motivo;
 
     @Column(name = "peligroinminente", nullable = false)

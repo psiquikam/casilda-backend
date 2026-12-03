@@ -477,8 +477,22 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detalles.lugarOcurrencia").exists())
                 .andExpect(jsonPath("$.detalles['persona.fechaNacimiento']").exists())
-                .andExpect(jsonPath("$.detalles['solicitante.correo']").exists())
-                .andExpect(jsonPath("$.detalles['solicitante.parentescoOtro']").exists());
+                .andExpect(jsonPath("$.detalles['solicitante.correo']").exists());
+
+        JsonNode creada = objectMapper.readTree(mockMvc.perform(post("/alma/atenciones-aph")
+                        .header("Authorization", auth).contentType(APPLICATION_JSON).content("""
+                                {"canalIngreso":"LLAMADA",
+                                 "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001"},
+                                 "solicitante":{"esTercero":true,"parentesco":"OTRO"}}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.solicitante.parentesco").value("OTRO"))
+                .andReturn().getResponse().getContentAsString());
+        mockMvc.perform(patch("/alma/atenciones-aph/{id}", creada.path("idAtencion").asText())
+                        .header("Authorization", auth).contentType(APPLICATION_JSON)
+                        .content("{\"version\":1,\"motivoConsulta\":\"Consulta de prueba\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.solicitante.parentesco").value("OTRO"));
 
         mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", auth)
                         .contentType(APPLICATION_JSON).content("""

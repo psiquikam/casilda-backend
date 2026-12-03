@@ -31,7 +31,7 @@ public class RutaExternaAlma {
     @Column(nullable = false, length = 80)
     private String entidad;
 
-    @Column(nullable = false, length = 500)
+    @Column(length = 500)
     private String motivo;
 
     @Column(name = "fechaactivacion", nullable = false)
