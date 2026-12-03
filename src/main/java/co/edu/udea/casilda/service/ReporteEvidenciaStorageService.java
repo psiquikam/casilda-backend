@@ -45,13 +45,22 @@ public class ReporteEvidenciaStorageService {
         final String tipoContenido = normalizarTipo(archivo.getContentType());
         final String extension = ALLOWED_TYPES.get(tipoContenido);
         validarFirma(archivo, tipoContenido);
+        final String nombreOriginal = nombreOriginal(archivo);
         final String nombreAlmacenado = UUID.randomUUID() + "." + extension;
+        final Path destino = directorioBase().resolve(nombreAlmacenado);
         try {
             final Path directorioBase = directorioBase();
             Files.createDirectories(directorioBase);
-            Files.copy(archivo.getInputStream(), directorioBase.resolve(nombreAlmacenado));
-            return new StoredEvidence(nombreAlmacenado, nombreOriginal(archivo), tipoContenido, archivo.getSize());
+            try (InputStream input = archivo.getInputStream()) {
+                Files.copy(input, destino);
+            }
+            return new StoredEvidence(nombreAlmacenado, nombreOriginal, tipoContenido, archivo.getSize());
         } catch (IOException ex) {
+            try {
+                Files.deleteIfExists(destino);
+            } catch (IOException limpieza) {
+                ex.addSuppressed(limpieza);
+            }
             throw new IllegalStateException("No fue posible almacenar la evidencia", ex);
         }
     }
@@ -158,7 +167,8 @@ public class ReporteEvidenciaStorageService {
         if (nombre == null || nombre.isBlank()) {
             return "evidencia";
         }
-        return Paths.get(nombre).getFileName().toString();
+        Path nombreArchivo = Paths.get(nombre).getFileName();
+        return nombreArchivo == null ? "evidencia" : nombreArchivo.toString();
     }
 
     private Path directorioBase() {

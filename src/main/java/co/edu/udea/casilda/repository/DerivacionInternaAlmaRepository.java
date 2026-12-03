@@ -16,9 +16,20 @@ public interface DerivacionInternaAlmaRepository extends JpaRepository<Derivacio
     /** Lista las derivaciones de una atención en orden de registro. */
     List<DerivacionInternaAlma> findByAtencionIdOrderByIdAsc(Long atencionId);
 
-    /** Obtiene la atención antes de bloquear la derivación. */
-    @Query("select d.atencion.codigo from DerivacionInternaAlma d where d.id = :id")
-    Optional<String> findCodigoAtencionById(@Param("id") Long id);
+    /** Lista las derivaciones de un caso propio. */
+    List<DerivacionInternaAlma> findByIdCasoPsicologiaOrderByIdAsc(Long casoId);
+
+    /** Lista las derivaciones de un caso legado. */
+    List<DerivacionInternaAlma> findByCasoIdOrderByIdAsc(Long casoId);
+
+    /** Obtiene el contexto antes de bloquear la derivación. */
+    @Query("""
+            select case when a.id is null then 'CASO' else 'ATENCION_APH' end as tipo,
+                   coalesce(a.codigo, d.codigoCasoPsicologia, c.codigo) as codigo
+            from DerivacionInternaAlma d left join d.atencion a
+            left join d.caso c where d.id = :id
+            """)
+    Optional<ContextoRemisionReferencia> findContextoById(@Param("id") Long id);
 
     /** Bloquea la derivación para actualizarla. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

@@ -2,7 +2,6 @@ package co.edu.udea.casilda.service;
 
 import co.edu.udea.casilda.dto.response.RutaExternaAlmaResponse;
 import co.edu.udea.casilda.exception.AtencionAlmaException;
-import co.edu.udea.casilda.model.entity.AtencionAlmaAph;
 import co.edu.udea.casilda.model.entity.RutaExternaAlma;
 import co.edu.udea.casilda.repository.CatalogoAlmaItemRepository;
 import co.edu.udea.casilda.repository.RutaExternaAlmaRepository;
@@ -28,11 +27,12 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 public class RutaExternaAlmaService {
-    private static final Set<String> ROLES = Set.of("TECNICO_APH", "ADMIN");
+    private static final Set<String> ROLES = Set.of("TECNICO_APH", "ADMIN", "PROFESIONAL");
     private static final Set<String> ESTADOS = Set.of("ACTIVADA", "EN_SEGUIMIENTO", "CERRADA");
     private static final Set<String> RUTAS_PELIGRO_INMINENTE = Set.of(
             "LINEA_123", "LINEA_123_AGENCIA_MUJER", "LINEA_123_MUJER_ANTIOQUIA");
     private final AtencionAlmaService atencionService;
+    private final ContextoRemisionAlmaService contextos;
     private final RutaExternaAlmaRepository rutas;
     private final CatalogoAlmaItemRepository catalogos;
     private final SeguimientoRemisionAlmaRepository seguimientos;
@@ -47,9 +47,8 @@ public class RutaExternaAlmaService {
             atencionService.validarTipo(datos, campo, JsonNode::isTextual, "");
         }
         atencionService.validarTipo(datos, "peligroInminente", JsonNode::isBoolean, "");
-        AtencionAlmaAph atencion = atencionService.contextoAphPropietario(datos.path("tipoContexto").asText(null),
+        var contexto = contextos.resolver(datos.path("tipoContexto").asText(null),
                 datos.path("idContexto").asText(null), auth, true);
-        atencionService.verificarAbiertaParaRutas(atencion);
         String entidad = datos.path("entidad").asText(null);
         boolean sinDerivacion = entidad != null && DerivacionInternaAlmaService.SIN_DERIVACION.contains(entidad);
         if (!StringUtils.hasText(entidad)
@@ -78,7 +77,7 @@ public class RutaExternaAlmaService {
             atencionService.validarConsentimiento(consentimiento, ahora, false);
         }
         RutaExternaAlma ruta = new RutaExternaAlma();
-        ruta.setAtencion(atencion);
+        contexto.asociar(ruta);
         ruta.setVersion(1);
         ruta.setEntidad(entidad);
         ruta.setMotivo(StringUtils.hasText(motivo) ? motivo : null);
@@ -88,16 +87,21 @@ public class RutaExternaAlmaService {
         ruta.setConsentimiento(consentimiento == null || consentimiento.isNull() ? null : consentimiento.deepCopy());
         ruta.setFechaRegistro(ahora);
         rutas.saveAndFlush(ruta);
-        atencionService.registrarEvento(atencion, atencionService.usuario(auth), "DERIVACION", ahora);
-        log.info("Creada ruta externa RUT-{} para atención {}", ruta.getId(), atencion.getCodigo());
+        contextos.registrarEvento(contexto, auth, "DERIVACION", ahora);
+        log.info("Creada ruta externa RUT-{}", ruta.getId());
         return RutaExternaAlmaResponse.desde(ruta);
     }
 
     @Transactional(readOnly = true)
     public List<RutaExternaAlmaResponse> listar(String tipoContexto, String idContexto, Authentication auth) {
         atencionService.verificarRol(auth, ROLES);
-        AtencionAlmaAph atencion = atencionService.contextoAphPropietario(tipoContexto, idContexto, auth, false);
-        return rutas.findByAtencionIdOrderByIdAsc(atencion.getId()).stream().map(RutaExternaAlmaResponse::desde).toList();
+        var contexto = contextos.resolver(tipoContexto, idContexto, auth, false);
+        var resultados = contexto.atencion() != null
+                ? rutas.findByAtencionIdOrderByIdAsc(contexto.atencion().getId())
+                : contexto.idCasoPsicologia() != null
+                ? rutas.findByIdCasoPsicologiaOrderByIdAsc(contexto.idCasoPsicologia())
+                : rutas.findByCasoIdOrderByIdAsc(contexto.caso().getId());
+        return resultados.stream().map(RutaExternaAlmaResponse::desde).toList();
     }
 
     @Transactional
@@ -105,8 +109,8 @@ public class RutaExternaAlmaService {
         atencionService.verificarRol(auth, ROLES);
         ObjectNode datos = atencionService.comprobarObjeto(request, "", Set.of("version", "estado", "resultado"));
         long id = idRuta(codigo);
-        String codigoAtencion = rutas.findCodigoAtencionById(id).orElseThrow(this::noEncontrada);
-        AtencionAlmaAph atencion = atencionService.contextoAphPropietario("ATENCION_APH", codigoAtencion, auth, true);
+        var referencia = rutas.findContextoById(id).orElseThrow(this::noEncontrada);
+        var contexto = contextos.resolver(referencia.getTipo(), referencia.getCodigo(), auth, true);
         RutaExternaAlma ruta = rutas.findByIdForUpdate(id).orElseThrow(this::noEncontrada);
         JsonNode version = datos.get("version");
         if (version == null || !version.isIntegralNumber() || !version.canConvertToInt()
@@ -114,7 +118,6 @@ public class RutaExternaAlmaService {
             throw new AtencionAlmaException(HttpStatus.CONFLICT, "CONFLICTO_VERSION",
                     "La ruta cambió. Recargue antes de continuar.", Map.of("versionActual", ruta.getVersion()));
         }
-        atencionService.verificarAbiertaParaRutas(atencion);
         if ("CERRADA".equals(ruta.getEstado())) {
             throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "ATENCION_NO_EDITABLE",
                     "La ruta cerrada no se puede modificar.", Map.of("estado", ruta.getEstado()));
@@ -135,8 +138,8 @@ public class RutaExternaAlmaService {
         ruta.setResultado(resultado);
         ruta.setVersion(ruta.getVersion() + 1);
         Instant ahora = Instant.now();
-        atencionService.registrarEvento(atencion, atencionService.usuario(auth), "ACTUALIZACION", ahora);
-        log.info("Actualizada ruta externa {} para atención {}", codigo, atencion.getCodigo());
+        contextos.registrarEvento(contexto, auth, "ACTUALIZACION", ahora);
+        log.info("Actualizada ruta externa {}", codigo);
         return RutaExternaAlmaResponse.desde(ruta);
     }
 
@@ -144,9 +147,8 @@ public class RutaExternaAlmaService {
     public RutaExternaAlmaResponse agregarSeguimiento(String codigo, JsonNode request, Authentication auth) {
         atencionService.verificarRol(auth, ROLES);
         long id = idRuta(codigo);
-        String codigoAtencion = rutas.findCodigoAtencionById(id).orElseThrow(this::noEncontrada);
-        AtencionAlmaAph atencion = atencionService.contextoAphPropietario("ATENCION_APH", codigoAtencion, auth, true);
-        atencionService.verificarAbiertaParaRutas(atencion);
+        var referencia = rutas.findContextoById(id).orElseThrow(this::noEncontrada);
+        var contexto = contextos.resolver(referencia.getTipo(), referencia.getCodigo(), auth, true);
         RutaExternaAlma ruta = rutas.findByIdForUpdate(id).orElseThrow(this::noEncontrada);
         if ("CERRADA".equals(ruta.getEstado())) {
             throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "ATENCION_NO_EDITABLE",
@@ -158,7 +160,7 @@ public class RutaExternaAlmaService {
         ruta.getSeguimientos().add(seguimiento);
         seguimientos.saveAndFlush(seguimiento);
         ruta.setVersion(ruta.getVersion() + 1);
-        atencionService.registrarEvento(atencion, seguimiento.getAutor(), "ACTUALIZACION", ahora);
+        contextos.registrarEvento(contexto, auth, "ACTUALIZACION", ahora);
         log.info("Registrada novedad de ruta externa {}", codigo);
         return RutaExternaAlmaResponse.desde(ruta);
     }

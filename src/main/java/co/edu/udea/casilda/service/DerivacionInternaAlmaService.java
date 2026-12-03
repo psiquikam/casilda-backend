@@ -2,7 +2,6 @@ package co.edu.udea.casilda.service;
 
 import co.edu.udea.casilda.dto.response.DerivacionInternaAlmaResponse;
 import co.edu.udea.casilda.exception.AtencionAlmaException;
-import co.edu.udea.casilda.model.entity.AtencionAlmaAph;
 import co.edu.udea.casilda.model.entity.DerivacionInternaAlma;
 import co.edu.udea.casilda.repository.CatalogoAlmaItemRepository;
 import co.edu.udea.casilda.repository.DerivacionInternaAlmaRepository;
@@ -26,9 +25,10 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 public class DerivacionInternaAlmaService {
-    private static final Set<String> ROLES = Set.of("TECNICO_APH", "ADMIN");
+    private static final Set<String> ROLES = Set.of("TECNICO_APH", "ADMIN", "PROFESIONAL");
     static final Set<String> SIN_DERIVACION = Set.of("SIN_DECISION", "NO_APLICA");
     private final AtencionAlmaService atencionService;
+    private final ContextoRemisionAlmaService contextos;
     private final DerivacionInternaAlmaRepository derivaciones;
     private final CatalogoAlmaItemRepository catalogos;
     private final SeguimientoRemisionAlmaRepository seguimientos;
@@ -43,9 +43,8 @@ public class DerivacionInternaAlmaService {
             atencionService.validarTipo(datos, campo, JsonNode::isTextual, "");
         }
         atencionService.validarTipo(datos, "peligroInminente", JsonNode::isBoolean, "");
-        AtencionAlmaAph atencion = atencionService.contextoAphPropietario(
+        var contexto = contextos.resolver(
                 datos.path("tipoContexto").asText(null), datos.path("idContexto").asText(null), auth, true);
-        atencionService.verificarAbiertaParaRutas(atencion);
         String destino = datos.path("destino").asText(null);
         if (!StringUtils.hasText(destino)
                 || (catalogos.findByCatalogoAndCodigoAndActivoTrue("destinos-internos", destino).isEmpty()
@@ -68,37 +67,43 @@ public class DerivacionInternaAlmaService {
             atencionService.validarConsentimiento(consentimiento, ahora, false);
         }
         DerivacionInternaAlma derivacion = new DerivacionInternaAlma();
-        derivacion.setAtencion(atencion);
+        contexto.asociar(derivacion);
         derivacion.setDestino(destino);
         derivacion.setMotivo(StringUtils.hasText(motivo) ? motivo : null);
         derivacion.setPeligroInminente(peligro);
         derivacion.setConsentimiento(consentimiento == null || consentimiento.isNull() ? null : consentimiento.deepCopy());
         derivacion.setFechaRegistro(ahora);
         derivaciones.saveAndFlush(derivacion);
-        atencionService.registrarEvento(atencion, atencionService.usuario(auth), "DERIVACION", ahora);
-        log.info("Registrada derivación interna DER-{} para atención {}", derivacion.getId(), atencion.getCodigo());
+        contextos.registrarEvento(contexto, auth, "DERIVACION", ahora);
+        log.info("Registrada derivación interna DER-{}", derivacion.getId());
         return DerivacionInternaAlmaResponse.desde(derivacion);
     }
 
     @Transactional(readOnly = true)
     public List<DerivacionInternaAlmaResponse> listar(String tipoContexto, String idContexto, Authentication auth) {
         atencionService.verificarRol(auth, ROLES);
-        AtencionAlmaAph atencion = atencionService.contextoAphPropietario(tipoContexto, idContexto, auth, false);
-        return derivaciones.findByAtencionIdOrderByIdAsc(atencion.getId()).stream()
+        var contexto = contextos.resolver(tipoContexto, idContexto, auth, false);
+        var resultados = contexto.atencion() != null
+                ? derivaciones.findByAtencionIdOrderByIdAsc(contexto.atencion().getId())
+                : contexto.idCasoPsicologia() != null
+                ? derivaciones.findByIdCasoPsicologiaOrderByIdAsc(contexto.idCasoPsicologia())
+                : derivaciones.findByCasoIdOrderByIdAsc(contexto.caso().getId());
+        return resultados.stream()
                 .map(DerivacionInternaAlmaResponse::desde).toList();
     }
 
     @Transactional
     public DerivacionInternaAlmaResponse agregarSeguimiento(String codigo, JsonNode request, Authentication auth) {
         atencionService.verificarRol(auth, ROLES);
-        DerivacionInternaAlma derivacion = derivacionEditable(codigo, auth);
+        var contexto = contextoEditable(codigo, auth);
+        DerivacionInternaAlma derivacion = derivacionEditable(codigo);
         Instant ahora = Instant.now();
         var seguimiento = validacionSeguimiento.crear(request, auth, ahora);
         seguimiento.setDerivacion(derivacion);
         derivacion.getSeguimientos().add(seguimiento);
         seguimientos.saveAndFlush(seguimiento);
         derivacion.setVersion(derivacion.getVersion() + 1);
-        atencionService.registrarEvento(derivacion.getAtencion(), seguimiento.getAutor(), "ACTUALIZACION", ahora);
+        contextos.registrarEvento(contexto, auth, "ACTUALIZACION", ahora);
         log.info("Registrada novedad de derivación interna {}", codigo);
         return DerivacionInternaAlmaResponse.desde(derivacion);
     }
@@ -107,7 +112,8 @@ public class DerivacionInternaAlmaService {
     public DerivacionInternaAlmaResponse cerrar(String codigo, JsonNode request, Authentication auth) {
         atencionService.verificarRol(auth, ROLES);
         ObjectNode datos = atencionService.comprobarObjeto(request, "", Set.of("version", "estado", "resultado"));
-        DerivacionInternaAlma derivacion = derivacionEditable(codigo, auth);
+        var contexto = contextoEditable(codigo, auth);
+        DerivacionInternaAlma derivacion = derivacionEditable(codigo);
         JsonNode version = datos.get("version");
         if (version == null || !version.isIntegralNumber() || !version.canConvertToInt()
                 || version.intValue() != derivacion.getVersion()) {
@@ -126,16 +132,19 @@ public class DerivacionInternaAlmaService {
         derivacion.setEstado("CERRADA");
         derivacion.setResultado(resultado.trim());
         derivacion.setVersion(derivacion.getVersion() + 1);
-        atencionService.registrarEvento(derivacion.getAtencion(), atencionService.usuario(auth), "ACTUALIZACION", Instant.now());
+        contextos.registrarEvento(contexto, auth, "ACTUALIZACION", Instant.now());
         log.info("Cerrada derivación interna {}", codigo);
         return DerivacionInternaAlmaResponse.desde(derivacion);
     }
 
-    private DerivacionInternaAlma derivacionEditable(String codigo, Authentication auth) {
-        long id = idDerivacion(codigo);
-        String atencion = derivaciones.findCodigoAtencionById(id).orElseThrow(this::noEncontrada);
-        atencionService.verificarAbiertaParaRutas(atencionService.contextoAphPropietario("ATENCION_APH", atencion, auth, true));
-        DerivacionInternaAlma derivacion = derivaciones.findByIdForUpdate(id).orElseThrow(this::noEncontrada);
+    private ContextoRemisionAlmaService.Contexto contextoEditable(String codigo, Authentication auth) {
+        var referencia = derivaciones.findContextoById(idDerivacion(codigo)).orElseThrow(this::noEncontrada);
+        return contextos.resolver(referencia.getTipo(), referencia.getCodigo(), auth, true);
+    }
+
+    private DerivacionInternaAlma derivacionEditable(String codigo) {
+        DerivacionInternaAlma derivacion = derivaciones.findByIdForUpdate(idDerivacion(codigo))
+                .orElseThrow(this::noEncontrada);
         if ("CERRADA".equals(derivacion.getEstado()) || SIN_DERIVACION.contains(derivacion.getDestino())) {
             throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "ATENCION_NO_EDITABLE",
                     "La derivación no admite modificaciones.", Map.of("estado", derivacion.getEstado()));

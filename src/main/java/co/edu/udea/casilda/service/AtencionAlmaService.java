@@ -12,6 +12,7 @@ import co.edu.udea.casilda.repository.CatalogoAlmaItemRepository;
 import co.edu.udea.casilda.repository.ContencionPostCierreRepository;
 import co.edu.udea.casilda.repository.DerivacionInternaAlmaRepository;
 import co.edu.udea.casilda.repository.EventoAtencionAlmaRepository;
+import co.edu.udea.casilda.repository.EvidenciaAtencionAlmaRepository;
 import co.edu.udea.casilda.repository.RutaExternaAlmaRepository;
 import co.edu.udea.casilda.repository.TipoIdentificacionRepository;
 import co.edu.udea.casilda.repository.UsuarioRepository;
@@ -57,6 +58,7 @@ public class AtencionAlmaService {
 
     private final AtencionAlmaAphRepository atenciones;
     private final EventoAtencionAlmaRepository eventos;
+    private final EvidenciaAtencionAlmaRepository evidencias;
     private final UsuarioRepository usuarios;
     private final TipoIdentificacionRepository tiposIdentificacion;
     private final CatalogoAlmaItemRepository catalogos;
@@ -616,6 +618,15 @@ public class AtencionAlmaService {
         salida.putNull("gestionSimultanea");
         salida.put("fechaCreacion", atencion.getFechaCreacion().toString());
         salida.put("fechaActualizacion", atencion.getFechaActualizacion().toString());
+        var archivos = salida.putArray("evidencias");
+        evidencias.findByAtencionId(atencion.getId()).ifPresent(evidencia -> {
+            ObjectNode archivo = archivos.addObject();
+            archivo.put("idEvidencia", "EVI-%04d".formatted(evidencia.getId()));
+            archivo.put("nombre", evidencia.getNombreOriginal());
+            archivo.put("tipo", evidencia.getTipoContenido());
+            archivo.put("tamanoBytes", evidencia.getTamanoBytes());
+            archivo.put("fechaRegistro", evidencia.getFechaRegistro().toString());
+        });
         var notas = salida.putArray("notas");
         if (atencion.getFechaNota() != null) {
             ObjectNode nota = notas.addObject();
@@ -635,7 +646,8 @@ public class AtencionAlmaService {
         });
         var derivaciones = salida.putArray("derivaciones");
         var rutas = salida.putArray("rutasExternas");
-        if (puedeConsultarRutas(atencion, auth)) {
+        if (puedeConsultarRutas(atencion, auth) || (atencion.getFechaDerivacion() != null
+                && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_PROFESIONAL")))) {
             derivacionesInternas.findByAtencionIdOrderByIdAsc(atencion.getId()).stream()
                     .map(DerivacionInternaAlmaResponse::desde)
                     .forEach(derivacion -> derivaciones.add(objectMapper.valueToTree(derivacion)));

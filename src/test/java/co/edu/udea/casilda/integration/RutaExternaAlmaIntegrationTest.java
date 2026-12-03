@@ -245,7 +245,7 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detalles.entidad").exists());
         mockMvc.perform(get("/alma/rutas-externas").header("Authorization", auth)
                         .param("tipoContexto", "CASO").param("idContexto", "CAS-1"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isForbidden());
         mockMvc.perform(patch("/alma/rutas-externas/RUT-999999").header("Authorization", auth)
                         .contentType(APPLICATION_JSON).content("{\"version\":1,\"estado\":\"ACTIVADA\"}"))
                 .andExpect(status().isNotFound()).andExpect(jsonPath("$.codigo").value("RUTA_NO_ENCONTRADA"));

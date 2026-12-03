@@ -22,9 +22,19 @@ public class DerivacionInternaAlma {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "idatencion", nullable = false, updatable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idatencion", updatable = false)
     private AtencionAlmaAph atencion;
+
+    @Column(name = "idcasopsicologia", updatable = false)
+    private Long idCasoPsicologia;
+
+    @Column(name = "codigocasopsicologia", length = 16, updatable = false)
+    private String codigoCasoPsicologia;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idcaso", updatable = false)
+    private Caso caso;
 
     @Column(nullable = false)
     private Integer version = 1;

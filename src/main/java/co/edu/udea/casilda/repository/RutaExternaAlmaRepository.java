@@ -16,12 +16,23 @@ public interface RutaExternaAlmaRepository extends JpaRepository<RutaExternaAlma
     /** Lista las rutas de una atención en orden de creación. */
     List<RutaExternaAlma> findByAtencionIdOrderByIdAsc(Long atencionId);
 
+    /** Lista las rutas de un caso propio. */
+    List<RutaExternaAlma> findByIdCasoPsicologiaOrderByIdAsc(Long casoId);
+
+    /** Lista las rutas de un caso legado. */
+    List<RutaExternaAlma> findByCasoIdOrderByIdAsc(Long casoId);
+
     /** Comprueba si hay rutas pendientes de cierre para la atención. */
     boolean existsByAtencionIdAndEstadoNot(Long atencionId, String estado);
 
-    /** Obtiene el identificador de la atención sin cargar la ruta antes de bloquearla. */
-    @Query("select r.atencion.codigo from RutaExternaAlma r where r.id = :id")
-    Optional<String> findCodigoAtencionById(@Param("id") Long id);
+    /** Obtiene el contexto antes de bloquear la ruta. */
+    @Query("""
+            select case when a.id is null then 'CASO' else 'ATENCION_APH' end as tipo,
+                   coalesce(a.codigo, r.codigoCasoPsicologia, c.codigo) as codigo
+            from RutaExternaAlma r left join r.atencion a
+            left join r.caso c where r.id = :id
+            """)
+    Optional<ContextoRemisionReferencia> findContextoById(@Param("id") Long id);
 
     /** Bloquea la ruta durante la comprobación de versión y actualización. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

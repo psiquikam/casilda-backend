@@ -176,8 +176,23 @@ Para habilitar novedades de remisiones y cierre de derivaciones internas, ejecut
 `database/update_seguimientos_remisiones_alma.sql` antes de desplegar esta versión.
 Conserva las derivaciones existentes como `REGISTRADA` y registra los permisos de
 ADMIN y TECNICO_APH; volver a ejecutarlo si el rol técnico se crea después. Las
-novedades y el cierre requieren que la atención siga abierta y que el técnico sea
-su responsable. Las constancias sin derivación no admiten novedades ni cierre.
+novedades y el cierre sobre una atención requieren que siga abierta y que el técnico
+sea su responsable. Las constancias sin derivación no admiten novedades ni cierre.
+
+Antes de habilitar evidencias y remisiones desde Psicología, respaldar la base y
+ejecutar `database/update_evidencias_atencion_alma.sql` y, después de la migración
+de primer contacto y la de seguimientos, `database/update_remisiones_psicologia_casos_alma.sql`.
+Ambos scripts son idempotentes; ejecutarlos de nuevo si se crean después los roles.
+La atención APH admite un único PDF de hasta 10 MiB, en estado `BORRADOR` o
+`EN_GESTION_APH`. El archivo se guarda fuera de la raíz pública en
+`app.reportes.evidencias.directorio`; ese directorio debe ser persistente y
+privado. Subirlo o eliminarlo incrementa la versión de la atención.
+
+Las remisiones admiten contexto de atención y de caso propio o legado. Psicología
+(`PROFESIONAL`) y `ADMIN` pueden gestionarlas en cualquier caso, incluso cerrado;
+Psicología puede gestionar remisiones de una atención derivada, aunque la novedad
+la haya tomado otro profesional. Las atenciones cerradas no admiten cambios. Los
+técnicos APH conservan el acceso a sus propias atenciones, no a contextos de caso.
 
 La migración consolidada crea el rol `TECNICO_APH` y los permisos vigentes de lectura
 de maestros para los roles que ya existan. El patrón `/maestros/**` cubre los GET
@@ -210,6 +225,9 @@ estará vacío hasta cargar texto. Se permite un texto de prueba, claramente mar
 como no oficial, solo en QA; producción requiere el texto aprobado. Los cambios futuros de códigos o etiquetas
 deben aplicarse también mediante una modificación versionada de la base de datos.
 El catálogo de tipos de identificación conserva los códigos maestros existentes.
+Para activar `RC`, `PEP`, `SC` y `CD`, ejecutar
+`database/update_tipos_identificacion.sql`; el script también sincroniza la
+secuencia cuando los IDs insertados la superan.
 
 Reglas confirmadas para los siguientes endpoints de APH:
 

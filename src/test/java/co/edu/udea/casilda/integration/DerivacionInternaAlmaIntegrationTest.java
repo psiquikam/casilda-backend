@@ -272,7 +272,7 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detalles.motivo").exists());
         mockMvc.perform(get("/alma/derivaciones/internas").header("Authorization", auth)
                         .param("tipoContexto", "CASO").param("idContexto", atencion))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isForbidden());
         mockMvc.perform(get("/alma/derivaciones/internas").header("Authorization", auth)
                         .param("tipoContexto", "ATENCION_APH").param("idContexto", "ALMA-2000-999999"))
                 .andExpect(status().isNotFound());
