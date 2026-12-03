@@ -27,4 +27,7 @@ public class ArchivoConsentimiento extends Auditable {
 
     @Column(name = "nombre", nullable = false, length = 500)
     private String nombre;
+
+    @Column(name = "tipo", nullable = false, length = 20)
+    private String tipo = "INICIAL";
 }
