@@ -3,18 +3,20 @@ package co.edu.udea.casilda.service;
 import co.edu.udea.casilda.exception.AtencionAlmaException;
 import co.edu.udea.casilda.model.entity.AtencionAlmaAph;
 import co.edu.udea.casilda.model.entity.Caso;
+import co.edu.udea.casilda.model.entity.CasoPsicologia;
 import co.edu.udea.casilda.model.entity.DerivacionInternaAlma;
+import co.edu.udea.casilda.model.entity.EventoCasoPsicologia;
 import co.edu.udea.casilda.model.entity.RutaExternaAlma;
 import co.edu.udea.casilda.model.entity.Usuario;
+import co.edu.udea.casilda.repository.CasoPsicologiaRepository;
 import co.edu.udea.casilda.repository.CasoRepository;
+import co.edu.udea.casilda.repository.EventoCasoPsicologiaRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
-import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
@@ -25,20 +27,25 @@ public class ContextoRemisionAlmaService {
     private final AtencionAlmaService atenciones;
     private final CasoRepository casos;
     private final AuditoriaCasoService auditoriaCaso;
-    private final JdbcTemplate jdbc;
+    private final CasoPsicologiaRepository casosPsicologia;
+    private final EventoCasoPsicologiaRepository eventosPsicologia;
 
-    record Contexto(AtencionAlmaAph atencion, Long idCasoPsicologia, Caso caso, String codigo) {
+    record Contexto(AtencionAlmaAph atencion, CasoPsicologia casoPsicologia, Caso caso, String codigo) {
+        Long idCasoPsicologia() {
+            return casoPsicologia == null ? null : casoPsicologia.getId();
+        }
+
         void asociar(DerivacionInternaAlma derivacion) {
             derivacion.setAtencion(atencion);
-            derivacion.setIdCasoPsicologia(idCasoPsicologia);
-            derivacion.setCodigoCasoPsicologia(idCasoPsicologia == null ? null : codigo);
+            derivacion.setIdCasoPsicologia(idCasoPsicologia());
+            derivacion.setCodigoCasoPsicologia(casoPsicologia == null ? null : codigo);
             derivacion.setCaso(caso);
         }
 
         void asociar(RutaExternaAlma ruta) {
             ruta.setAtencion(atencion);
-            ruta.setIdCasoPsicologia(idCasoPsicologia);
-            ruta.setCodigoCasoPsicologia(idCasoPsicologia == null ? null : codigo);
+            ruta.setIdCasoPsicologia(idCasoPsicologia());
+            ruta.setCodigoCasoPsicologia(casoPsicologia == null ? null : codigo);
             ruta.setCaso(caso);
         }
     }
@@ -64,29 +71,30 @@ public class ContextoRemisionAlmaService {
         if (!tieneRol(auth, "ADMIN") && !tieneRol(auth, "PROFESIONAL")) {
             throw denegado();
         }
-        var propios = jdbc.queryForList("SELECT id FROM casopsicologia WHERE codigo=?" +
-                (bloquear ? " FOR UPDATE" : ""), Long.class, codigo);
+        var propio = bloquear ? casosPsicologia.findWithLockByCodigo(codigo) : casosPsicologia.findByCodigo(codigo);
         var legado = bloquear ? casos.findByCodigoForUpdate(codigo) : casos.findByCodigo(codigo);
-        if (!propios.isEmpty() && legado.isPresent()) {
+        if (propio.isPresent() && legado.isPresent()) {
             throw new IllegalStateException("El código de caso existe en dos tablas");
         }
-        if (propios.isEmpty() && legado.isEmpty()) {
+        if (propio.isEmpty() && legado.isEmpty()) {
             throw new AtencionAlmaException(HttpStatus.NOT_FOUND, "CASO_NO_ENCONTRADO",
                     "No se encontró el caso.", Map.of());
         }
-        return new Contexto(null, propios.isEmpty() ? null : propios.getFirst(), legado.orElse(null), codigo);
+        return new Contexto(null, propio.orElse(null), legado.orElse(null), codigo);
     }
 
     void registrarEvento(Contexto contexto, Authentication auth, String accion, Instant fecha) {
         Usuario actor = atenciones.usuario(auth);
         if (contexto.atencion() != null) {
             atenciones.registrarEvento(contexto.atencion(), actor, accion, fecha);
-        } else if (contexto.idCasoPsicologia() != null) {
-            jdbc.update("""
-                    INSERT INTO eventocasopsicologia (idcasopsicologia,idusuario,accion,detalle,fecha)
-                    VALUES (?,?,?,?,?)
-                    """, contexto.idCasoPsicologia(), actor.getId(), accion,
-                    "Se registró una acción sobre las remisiones del caso.", Timestamp.from(fecha));
+        } else if (contexto.casoPsicologia() != null) {
+            EventoCasoPsicologia evento = new EventoCasoPsicologia();
+            evento.setCaso(contexto.casoPsicologia());
+            evento.setUsuario(actor);
+            evento.setAccion(accion);
+            evento.setDetalle("Se registró una acción sobre las remisiones del caso.");
+            evento.setFecha(fecha);
+            eventosPsicologia.save(evento);
         } else {
             auditoriaCaso.registrar(contexto.caso(), actor, accion,
                     "Se registró una acción sobre las remisiones del caso.");

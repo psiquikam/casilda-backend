@@ -161,6 +161,29 @@ class ConsultaPreviaAlmaIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    void eligeLaAtencionMasRecienteConDocumentoSinDistinguirMayusculas() throws Exception {
+        jdbc.update("""
+                INSERT INTO atencionalmaaph (codigo,version,estado,datos,fecha_creacion,fecha_actualizacion)
+                VALUES ('ALMA-2026-987651',1,'CERRADO',
+                        '{"persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"abc-998",
+                          "primerNombre":"Anterior"}}'::jsonb,'2026-01-01T10:00:00Z',now()),
+                       ('ALMA-2026-987652',1,'CERRADO',
+                        '{"persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"AbC-998",
+                          "primerNombre":"Reciente"}}'::jsonb,'2026-01-01T10:00:00Z',now())
+                """);
+
+        String auth = bearer("consulta.aph@example.edu.co");
+        mockMvc.perform(consulta("ABC-998", auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.existe").value(true))
+                .andExpect(jsonPath("$.persona.primerNombre").value("Reciente"))
+                .andExpect(jsonPath("$.persona.primerApellido").value(nullValue()));
+        mockMvc.perform(consulta("' OR '1'='1", auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.existe").value(false));
+    }
+
+    @Test
     void combinaSeguimientosPropiosYExistentesPriorizandoElProximoControl() throws Exception {
         Long atencion = jdbc.queryForObject("""
                 INSERT INTO atencionalmaaph (codigo,version,estado,datos,fecha_creacion,fecha_actualizacion)

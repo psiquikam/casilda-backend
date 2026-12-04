@@ -1,20 +1,31 @@
 package co.edu.udea.casilda.integration;
 
+import co.edu.udea.casilda.repository.CasoPsicologiaRepository;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.test.context.transaction.TestTransaction;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.sql.DataSource;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -26,6 +37,8 @@ class RemisionesPsicologiaCasosIntegrationTest extends IntegrationTestBase {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DataSource dataSource;
     @Autowired private EntityManager entityManager;
+    @Autowired private CasoPsicologiaRepository casosPsicologia;
+    @Autowired private PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void preparar() throws Exception {
@@ -123,12 +136,127 @@ class RemisionesPsicologiaCasosIntegrationTest extends IntegrationTestBase {
                     .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)));
         }
         assertEquals(6, jdbc.queryForObject("SELECT count(*) FROM eventocasopsicologia", Integer.class));
+        assertEquals(6, jdbc.queryForObject("""
+                SELECT count(*) FROM eventocasopsicologia e
+                JOIN casopsicologia c ON c.id=e.idcasopsicologia
+                JOIN usuario u ON u.id=e.idusuario
+                WHERE c.codigo='CAS-2091-000001' AND u.id=3
+                  AND e.detalle='Se registró una acción sobre las remisiones del caso.'
+                """, Integer.class));
         mockMvc.perform(get("/alma/rutas-externas").header("Authorization", bearer("revisor@udea.edu.co"))
                         .param("tipoContexto", "CASO").param("idContexto", "CAS-2091-000001"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/alma/rutas-externas").header("Authorization", profesional)
                         .param("tipoContexto", "CASO").param("idContexto", "CAS-INEXISTENTE"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void bloqueaElCasoPropioMientrasSeGestionaUnaRemision() throws Exception {
+        jdbc.update("""
+                INSERT INTO casopsicologia (codigo,version,estado,prioridad,idtipoidentificacion,
+                    numerodocumento,idprofesional,fechaapertura,fechaactualizacion)
+                VALUES ('CAS-2091-000002',1,'ABIERTO','MEDIA',1,'1000000001',1,now(),now())
+                """);
+        var executor = Executors.newSingleThreadExecutor();
+        var bloqueado = new CountDownLatch(1);
+        var liberar = new CountDownLatch(1);
+        var trabajo = executor.submit(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            assertTrue(casosPsicologia.findWithLockByCodigo("CAS-2091-000002").isPresent());
+            bloqueado.countDown();
+            try {
+                if (!liberar.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("No se liberó el bloqueo");
+                }
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Espera del bloqueo interrumpida", ex);
+            }
+        }));
+        try {
+            assertTrue(bloqueado.await(10, TimeUnit.SECONDS));
+            assertThrows(PessimisticLockingFailureException.class,
+                    () -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                        jdbc.execute("SET LOCAL lock_timeout = '500ms'");
+                        casosPsicologia.findWithLockByCodigo("CAS-2091-000002");
+                    }));
+        } finally {
+            liberar.countDown();
+            try {
+                trabajo.get(10, TimeUnit.SECONDS);
+            } finally {
+                executor.shutdownNow();
+                executor.awaitTermination(10, TimeUnit.SECONDS);
+                jdbc.update("DELETE FROM casopsicologia WHERE codigo='CAS-2091-000002'");
+            }
+        }
+    }
+
+    @Test
+    void cierresConcurrentesNoSobrescribenLaDerivacionDeUnCaso() throws Exception {
+        Long idCaso = jdbc.queryForObject("""
+                INSERT INTO casopsicologia (codigo,version,estado,prioridad,idtipoidentificacion,
+                    numerodocumento,idprofesional,fechaapertura,fechaactualizacion)
+                VALUES ('CAS-2091-000004',1,'ABIERTO','MEDIA',1,'1000000001',1,now(),now())
+                RETURNING id
+                """, Long.class);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            String auth = bearer("profesional@udea.edu.co");
+            String derivacion = crearInterna(auth, "CASO", "CAS-2091-000004");
+            var listos = new CountDownLatch(2);
+            var inicio = new CountDownLatch(1);
+            var tareas = List.of(1, 2).stream().map(numero -> executor.submit(() -> {
+                listos.countDown();
+                if (!inicio.await(10, TimeUnit.SECONDS)) {
+                    throw new IllegalStateException("No se pudo iniciar la prueba concurrente");
+                }
+                return mockMvc.perform(patch("/alma/derivaciones/internas/{id}", derivacion)
+                                .header("Authorization", auth).contentType(APPLICATION_JSON)
+                                .content("{\"version\":1,\"estado\":\"CERRADA\",\"resultado\":\"Gestionada\"}"))
+                        .andReturn().getResponse().getStatus();
+            })).toList();
+            assertTrue(listos.await(10, TimeUnit.SECONDS));
+            inicio.countDown();
+            assertEquals(List.of(200, 422), List.of(tareas.get(0).get(20, TimeUnit.SECONDS),
+                    tareas.get(1).get(20, TimeUnit.SECONDS)).stream().sorted().toList());
+            assertEquals(2, jdbc.queryForObject(
+                    "SELECT version FROM derivacioninternaalma WHERE idcasopsicologia=?", Integer.class, idCaso));
+            assertEquals(2, jdbc.queryForObject(
+                    "SELECT count(*) FROM eventocasopsicologia WHERE idcasopsicologia=?", Integer.class, idCaso));
+        } finally {
+            executor.shutdownNow();
+            executor.awaitTermination(20, TimeUnit.SECONDS);
+            jdbc.update("DELETE FROM eventocasopsicologia WHERE idcasopsicologia=?", idCaso);
+            jdbc.update("DELETE FROM derivacioninternaalma WHERE idcasopsicologia=?", idCaso);
+            jdbc.update("DELETE FROM casopsicologia WHERE id=?", idCaso);
+        }
+    }
+
+    @Test
+    @Transactional
+    void revierteLaRemisionYElEventoSiLaTransaccionNoSeConfirma() throws Exception {
+        Long idCaso = jdbc.queryForObject("""
+                INSERT INTO casopsicologia (codigo,version,estado,prioridad,idtipoidentificacion,
+                    numerodocumento,idprofesional,fechaapertura,fechaactualizacion)
+                VALUES ('CAS-2091-000003',1,'ABIERTO','MEDIA',1,'1000000001',1,now(),now())
+                RETURNING id
+                """, Long.class);
+        crearInterna(bearer("profesional@udea.edu.co"), "CASO", "CAS-2091-000003");
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM eventocasopsicologia e
+                JOIN casopsicologia c ON c.id=e.idcasopsicologia WHERE c.codigo='CAS-2091-000003'
+                """, Integer.class));
+
+        TestTransaction.flagForRollback();
+        TestTransaction.end();
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT count(*) FROM casopsicologia WHERE codigo='CAS-2091-000003'", Integer.class));
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT count(*) FROM derivacioninternaalma WHERE codigocasopsicologia='CAS-2091-000003'",
+                Integer.class));
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT count(*) FROM eventocasopsicologia WHERE idcasopsicologia=?", Integer.class, idCaso));
     }
 
     private String crearInterna(String auth, String tipo, String codigo) throws Exception {

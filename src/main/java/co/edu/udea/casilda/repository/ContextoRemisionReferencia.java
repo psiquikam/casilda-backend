@@ -1,6 +1,4 @@
 package co.edu.udea.casilda.repository;
 
-public interface ContextoRemisionReferencia {
-    String getTipo();
-    String getCodigo();
+public record ContextoRemisionReferencia(String tipo, String codigo) {
 }

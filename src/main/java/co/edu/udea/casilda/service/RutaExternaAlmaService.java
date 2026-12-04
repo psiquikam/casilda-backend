@@ -4,6 +4,7 @@ import co.edu.udea.casilda.dto.response.RutaExternaAlmaResponse;
 import co.edu.udea.casilda.exception.AtencionAlmaException;
 import co.edu.udea.casilda.model.entity.RutaExternaAlma;
 import co.edu.udea.casilda.repository.CatalogoAlmaItemRepository;
+import co.edu.udea.casilda.repository.ConsultaContextoRemisionRepository;
 import co.edu.udea.casilda.repository.RutaExternaAlmaRepository;
 import co.edu.udea.casilda.repository.SeguimientoRemisionAlmaRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -33,6 +34,7 @@ public class RutaExternaAlmaService {
             "LINEA_123", "LINEA_123_AGENCIA_MUJER", "LINEA_123_MUJER_ANTIOQUIA");
     private final AtencionAlmaService atencionService;
     private final ContextoRemisionAlmaService contextos;
+    private final ConsultaContextoRemisionRepository referencias;
     private final RutaExternaAlmaRepository rutas;
     private final CatalogoAlmaItemRepository catalogos;
     private final SeguimientoRemisionAlmaRepository seguimientos;
@@ -109,9 +111,9 @@ public class RutaExternaAlmaService {
         atencionService.verificarRol(auth, ROLES);
         ObjectNode datos = atencionService.comprobarObjeto(request, "", Set.of("version", "estado", "resultado"));
         long id = idRuta(codigo);
-        var referencia = rutas.findContextoById(id).orElseThrow(this::noEncontrada);
-        var contexto = contextos.resolver(referencia.getTipo(), referencia.getCodigo(), auth, true);
-        RutaExternaAlma ruta = rutas.findByIdForUpdate(id).orElseThrow(this::noEncontrada);
+        var referencia = referencias.buscarRuta(id).orElseThrow(this::noEncontrada);
+        var contexto = contextos.resolver(referencia.tipo(), referencia.codigo(), auth, true);
+        RutaExternaAlma ruta = rutas.findWithLockById(id).orElseThrow(this::noEncontrada);
         JsonNode version = datos.get("version");
         if (version == null || !version.isIntegralNumber() || !version.canConvertToInt()
                 || version.intValue() != ruta.getVersion()) {
@@ -147,9 +149,9 @@ public class RutaExternaAlmaService {
     public RutaExternaAlmaResponse agregarSeguimiento(String codigo, JsonNode request, Authentication auth) {
         atencionService.verificarRol(auth, ROLES);
         long id = idRuta(codigo);
-        var referencia = rutas.findContextoById(id).orElseThrow(this::noEncontrada);
-        var contexto = contextos.resolver(referencia.getTipo(), referencia.getCodigo(), auth, true);
-        RutaExternaAlma ruta = rutas.findByIdForUpdate(id).orElseThrow(this::noEncontrada);
+        var referencia = referencias.buscarRuta(id).orElseThrow(this::noEncontrada);
+        var contexto = contextos.resolver(referencia.tipo(), referencia.codigo(), auth, true);
+        RutaExternaAlma ruta = rutas.findWithLockById(id).orElseThrow(this::noEncontrada);
         if ("CERRADA".equals(ruta.getEstado())) {
             throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "ATENCION_NO_EDITABLE",
                     "La ruta cerrada no se puede modificar.", Map.of("estado", ruta.getEstado()));

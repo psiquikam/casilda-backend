@@ -4,6 +4,7 @@ import co.edu.udea.casilda.dto.response.DerivacionInternaAlmaResponse;
 import co.edu.udea.casilda.exception.AtencionAlmaException;
 import co.edu.udea.casilda.model.entity.DerivacionInternaAlma;
 import co.edu.udea.casilda.repository.CatalogoAlmaItemRepository;
+import co.edu.udea.casilda.repository.ConsultaContextoRemisionRepository;
 import co.edu.udea.casilda.repository.DerivacionInternaAlmaRepository;
 import co.edu.udea.casilda.repository.SeguimientoRemisionAlmaRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -29,6 +30,7 @@ public class DerivacionInternaAlmaService {
     static final Set<String> SIN_DERIVACION = Set.of("SIN_DECISION", "NO_APLICA");
     private final AtencionAlmaService atencionService;
     private final ContextoRemisionAlmaService contextos;
+    private final ConsultaContextoRemisionRepository referencias;
     private final DerivacionInternaAlmaRepository derivaciones;
     private final CatalogoAlmaItemRepository catalogos;
     private final SeguimientoRemisionAlmaRepository seguimientos;
@@ -138,12 +140,12 @@ public class DerivacionInternaAlmaService {
     }
 
     private ContextoRemisionAlmaService.Contexto contextoEditable(String codigo, Authentication auth) {
-        var referencia = derivaciones.findContextoById(idDerivacion(codigo)).orElseThrow(this::noEncontrada);
-        return contextos.resolver(referencia.getTipo(), referencia.getCodigo(), auth, true);
+        var referencia = referencias.buscarDerivacion(idDerivacion(codigo)).orElseThrow(this::noEncontrada);
+        return contextos.resolver(referencia.tipo(), referencia.codigo(), auth, true);
     }
 
     private DerivacionInternaAlma derivacionEditable(String codigo) {
-        DerivacionInternaAlma derivacion = derivaciones.findByIdForUpdate(idDerivacion(codigo))
+        DerivacionInternaAlma derivacion = derivaciones.findWithLockById(idDerivacion(codigo))
                 .orElseThrow(this::noEncontrada);
         if ("CERRADA".equals(derivacion.getEstado()) || SIN_DERIVACION.contains(derivacion.getDestino())) {
             throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "ATENCION_NO_EDITABLE",

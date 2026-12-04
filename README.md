@@ -140,7 +140,9 @@ datos sintéticos; esos recursos permanecen separados.
 Para esta versión que integra la detección de casos de Psicología, ejecutar además
 `database/migration_primer_contacto_psicologia.sql` antes de habilitar el tráfico
 al backend. Las consultas de bandeja, novedades, notificaciones, auditoría de caso
-y consulta previa APH dependen de sus tablas. El script es idempotente y también
+y consulta previa APH dependen de sus tablas. Hibernate mapea `casopsicologia` y
+`eventocasopsicologia`; aun si crea esas tablas, el script sigue siendo necesario
+para los demás objetos, índices y permisos. El script es idempotente y también
 registra los permisos de primer contacto; volver a ejecutarlo si se crean después
 los roles requeridos. Para el formulario de primer contacto, cargar además los
 catálogos provisionales con `database/insert_catalogos_primer_contacto_psicologia.sql`.
