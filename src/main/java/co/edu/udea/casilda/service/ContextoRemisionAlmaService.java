@@ -5,12 +5,10 @@ import co.edu.udea.casilda.model.entity.AtencionAlmaAph;
 import co.edu.udea.casilda.model.entity.Caso;
 import co.edu.udea.casilda.model.entity.CasoPsicologia;
 import co.edu.udea.casilda.model.entity.DerivacionInternaAlma;
-import co.edu.udea.casilda.model.entity.EventoCasoPsicologia;
 import co.edu.udea.casilda.model.entity.RutaExternaAlma;
 import co.edu.udea.casilda.model.entity.Usuario;
 import co.edu.udea.casilda.repository.CasoPsicologiaRepository;
 import co.edu.udea.casilda.repository.CasoRepository;
-import co.edu.udea.casilda.repository.EventoCasoPsicologiaRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -28,7 +26,7 @@ public class ContextoRemisionAlmaService {
     private final CasoRepository casos;
     private final AuditoriaCasoService auditoriaCaso;
     private final CasoPsicologiaRepository casosPsicologia;
-    private final EventoCasoPsicologiaRepository eventosPsicologia;
+    private final AuditoriaCasoPsicologiaService auditoriaPsicologia;
 
     record Contexto(AtencionAlmaAph atencion, CasoPsicologia casoPsicologia, Caso caso, String codigo) {
         Long idCasoPsicologia() {
@@ -88,13 +86,8 @@ public class ContextoRemisionAlmaService {
         if (contexto.atencion() != null) {
             atenciones.registrarEvento(contexto.atencion(), actor, accion, fecha);
         } else if (contexto.casoPsicologia() != null) {
-            EventoCasoPsicologia evento = new EventoCasoPsicologia();
-            evento.setCaso(contexto.casoPsicologia());
-            evento.setUsuario(actor);
-            evento.setAccion(accion);
-            evento.setDetalle("Se registró una acción sobre las remisiones del caso.");
-            evento.setFecha(fecha);
-            eventosPsicologia.save(evento);
+            auditoriaPsicologia.registrar(contexto.casoPsicologia(), actor, accion,
+                    "Se registró una acción sobre las remisiones del caso.", fecha);
         } else {
             auditoriaCaso.registrar(contexto.caso(), actor, accion,
                     "Se registró una acción sobre las remisiones del caso.");

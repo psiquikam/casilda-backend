@@ -177,14 +177,20 @@ se registran cerradas para no impedir el cierre de la atención.
 Para habilitar novedades de remisiones y cierre de derivaciones internas, ejecutar
 `database/update_seguimientos_remisiones_alma.sql` antes de desplegar esta versión.
 Conserva las derivaciones existentes como `REGISTRADA` y registra los permisos de
-ADMIN y TECNICO_APH; volver a ejecutarlo si el rol técnico se crea después. Las
-novedades y el cierre sobre una atención requieren que siga abierta y que el técnico
+ADMIN y TECNICO_APH; volver a ejecutarlo si el rol técnico se crea después. La
+tabla de seguimiento se crea en este paso para instalar sus restricciones e
+índices antes del arranque; Hibernate completa las columnas mapeadas. Las novedades
+y el cierre sobre una atención requieren que siga abierta y que el técnico
 sea su responsable. Las constancias sin derivación no admiten novedades ni cierre.
 
 Antes de habilitar evidencias y remisiones desde Psicología, respaldar la base y
-ejecutar `database/update_evidencias_atencion_alma.sql` y, después de la migración
-de primer contacto y la de seguimientos, `database/update_remisiones_psicologia_casos_alma.sql`.
+ejecutar, después de la migración de primer contacto y la de seguimientos,
+`database/update_remisiones_psicologia_casos_alma.sql`. Iniciar la nueva versión
+sin habilitar el tráfico para que Hibernate actualice las tablas mapeadas y
+ejecutar después `database/update_evidencias_atencion_alma.sql` para sus permisos.
 Ambos scripts son idempotentes; ejecutarlos de nuevo si se crean después los roles.
+Las columnas de auditoría de las entidades mapeadas las agrega Hibernate; los
+registros anteriores pueden conservar esos campos vacíos.
 La atención APH admite un único PDF de hasta 10 MiB, en estado `BORRADOR` o
 `EN_GESTION_APH`. El archivo se guarda fuera de la raíz pública en
 `app.reportes.evidencias.directorio`; ese directorio debe ser persistente y

@@ -143,6 +143,15 @@ class RemisionesPsicologiaCasosIntegrationTest extends IntegrationTestBase {
                 WHERE c.codigo='CAS-2091-000001' AND u.id=3
                   AND e.detalle='Se registró una acción sobre las remisiones del caso.'
                 """, Integer.class));
+        assertEquals(6, jdbc.queryForObject("""
+                SELECT count(*) FROM eventocasopsicologia
+                WHERE created_by='profesional@udea.edu.co' AND created_at IS NOT NULL
+                """, Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM rutaexternaalma
+                WHERE codigocasopsicologia='CAS-2091-000001'
+                  AND created_by='profesional@udea.edu.co' AND created_at IS NOT NULL
+                """, Integer.class));
         mockMvc.perform(get("/alma/rutas-externas").header("Authorization", bearer("revisor@udea.edu.co"))
                         .param("tipoContexto", "CASO").param("idContexto", "CAS-2091-000001"))
                 .andExpect(status().isForbidden());

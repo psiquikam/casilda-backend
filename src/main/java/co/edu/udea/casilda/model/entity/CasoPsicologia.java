@@ -3,8 +3,8 @@ package co.edu.udea.casilda.model.entity;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 import org.hibernate.annotations.Check;
-import org.hibernate.annotations.Immutable;
 
 import java.time.Instant;
 
@@ -13,10 +13,10 @@ import java.time.Instant;
 @Check(constraints = "version > 0 AND estado IN ('ABIERTO', 'ACTIVO', 'EN_CIERRE', 'CERRADO')"
         + " AND prioridad IN ('ALTA', 'MEDIA', 'BAJA')"
         + " AND (triajeaph IS NULL OR triajeaph IN ('ALTO', 'MEDIO', 'BAJO'))")
-@Immutable
 @Getter
+@Setter
 @NoArgsConstructor
-public class CasoPsicologia {
+public class CasoPsicologia extends Auditable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

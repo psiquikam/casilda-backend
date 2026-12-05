@@ -67,6 +67,12 @@ class EvidenciaAtencionAlmaIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.evidencias", hasSize(1)))
                 .andExpect(jsonPath("$.evidencias[0].tamanoBytes").value(10 * 1024 * 1024))
                 .andReturn().getResponse().getContentAsString()).path("evidencias").get(0).path("idEvidencia").asText();
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM evidenciaatencionalma e
+                JOIN atencionalmaaph a ON a.id=e.idatencion
+                WHERE a.codigo=? AND e.created_by='admin@udea.edu.co' AND e.created_at IS NOT NULL
+                  AND a.created_by='admin@udea.edu.co' AND a.created_at IS NOT NULL
+                """, Integer.class, id));
         subir(id, admin, pdf).andExpect(status().isBadRequest());
         mockMvc.perform(delete("/alma/atenciones-aph/{id}/evidencias/{evi}", id, evidencia)
                         .header("Authorization", bearer("profesional@udea.edu.co")))

@@ -3,8 +3,10 @@ package co.edu.udea.casilda.service;
 import co.edu.udea.casilda.exception.AtencionAlmaException;
 import co.edu.udea.casilda.model.entity.AtencionAlmaAph;
 import co.edu.udea.casilda.model.entity.Caso;
+import co.edu.udea.casilda.model.entity.CasoPsicologia;
 import co.edu.udea.casilda.model.entity.Usuario;
 import co.edu.udea.casilda.repository.CasoRepository;
+import co.edu.udea.casilda.repository.CasoPsicologiaRepository;
 import co.edu.udea.casilda.repository.CreacionCasoPsicologiaRepository;
 import co.edu.udea.casilda.repository.EstadoCasoRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -39,8 +41,10 @@ public class RecontactoPsicologiaService {
     private final CasosActivosPsicologiaService candidatos;
     private final CreacionCasoPsicologiaRepository creacion;
     private final CasoRepository casos;
+    private final CasoPsicologiaRepository casosPsicologia;
     private final EstadoCasoRepository estados;
     private final AuditoriaCasoService auditoria;
+    private final AuditoriaCasoPsicologiaService auditoriaPsicologia;
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
 
@@ -220,10 +224,16 @@ public class RecontactoPsicologiaService {
             if (cerrado && !reabrir && !"CONTENCION_PUNTUAL".equals(decision))
                 throw atenciones.validacion(Map.of("reabrirCaso", "Para vincular el caso cerrado debe reabrirlo."));
             if (propio != null) {
-                jdbc.update("""
-                        UPDATE casopsicologia SET estado=CASE WHEN ? THEN 'ACTIVO' ELSE estado END,
-                            version=version+1,fechaactualizacion=? WHERE id=?
-                        """, reabrir, fecha, propio);
+                CasoPsicologia casoPropio = casosPsicologia.findById(propio).orElseThrow();
+                if (reabrir) {
+                    casoPropio.setEstado("ACTIVO");
+                }
+                casoPropio.setVersion(casoPropio.getVersion() + 1);
+                casoPropio.setFechaActualizacion(ahora);
+                casosPsicologia.saveAndFlush(casoPropio);
+                auditoriaPsicologia.registrar(casoPropio, actor, reabrir ? "REAPERTURA" : "VINCULACION",
+                        reabrir ? "Se reabrió el caso por decisión de Psicología." :
+                                "Se vinculó un recontacto por decisión de Psicología.", ahora);
             } else if (reabrir) {
                 cierreAnterior = legacy.getFechaCierre();
                 legacy.setEstadoCaso(estados.findByNombre("Abierto activo").orElseThrow(() ->
@@ -232,14 +242,7 @@ public class RecontactoPsicologiaService {
                 legacy.setUsuarioActualizacion(actor);
                 casos.saveAndFlush(legacy);
             }
-            if (propio != null) {
-                jdbc.update("""
-                        INSERT INTO eventocasopsicologia (idcasopsicologia,idusuario,accion,detalle,fecha)
-                        VALUES (?,?,?,?,?)
-                        """, propio, actor.getId(), reabrir ? "REAPERTURA" : "VINCULACION",
-                        reabrir ? "Se reabrió el caso por decisión de Psicología." :
-                                "Se vinculó un recontacto por decisión de Psicología.", fecha);
-            } else {
+            if (propio == null) {
                 String detalle = reabrir
                         ? "Se reabrió el caso por decisión de Psicología. Fecha de cierre anterior: " + cierreAnterior
                         : "Se vinculó un recontacto por decisión de Psicología.";

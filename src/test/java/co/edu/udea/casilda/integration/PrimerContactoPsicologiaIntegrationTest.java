@@ -95,6 +95,13 @@ class PrimerContactoPsicologiaIntegrationTest extends IntegrationTestBase {
                   AND pc.datos->'nota'->>'fechaRegistro' IS NOT NULL
                   AND a.datos->'valoracionRiesgo' IS NULL
                 """, Integer.class, codigo));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM casopsicologia c
+                JOIN eventocasopsicologia e ON e.idcasopsicologia=c.id
+                WHERE c.codigo=? AND c.created_by='admin@udea.edu.co' AND c.created_at IS NOT NULL
+                  AND c.modified_by='admin@udea.edu.co' AND c.modified_at IS NOT NULL
+                  AND e.created_by='admin@udea.edu.co' AND e.created_at IS NOT NULL
+                """, Integer.class, codigo));
         mockMvc.perform(get("/alma/psicologia/novedades/ALMA-2090-000001").header("Authorization", admin))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.numeroCaso").value(codigo))
                 .andExpect(jsonPath("$.valoracionRiesgo").doesNotExist());
@@ -157,6 +164,11 @@ class PrimerContactoPsicologiaIntegrationTest extends IntegrationTestBase {
         assertEquals(2, jdbc.queryForObject("""
                 SELECT count(*) FROM primercontactopsicologia pc
                 JOIN casopsicologia c ON c.id=pc.idcasopsicologia WHERE c.codigo=?
+                """, Integer.class, codigo));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM casopsicologia
+                WHERE codigo=? AND version=2 AND created_by='admin@udea.edu.co'
+                  AND modified_by='admin@udea.edu.co' AND modified_at >= created_at
                 """, Integer.class, codigo));
     }
 

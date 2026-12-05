@@ -72,6 +72,12 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", auth).contentType(APPLICATION_JSON)
                         .content(novedad.replace("2026-01-02", "2999-01-02")))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detalles.fechaHora").exists());
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM derivacioninternaalma d
+                JOIN atencionalmaaph a ON a.id=d.idatencion
+                WHERE a.codigo=? AND d.created_by='derivacion9701@example.edu.co'
+                  AND d.created_at IS NOT NULL
+                """, Integer.class, atencion));
         jdbc.update("UPDATE atencionalmaaph SET estado='PENDIENTE_PSICOLOGIA' WHERE codigo=?", atencion);
         entityManager.clear();
         mockMvc.perform(post("/alma/derivaciones/internas/{id}/seguimientos", id)
@@ -80,6 +86,13 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.seguimientos", hasSize(1)))
                 .andExpect(jsonPath("$.seguimientos[0].novedad").value("Se contactó la dependencia"))
                 .andExpect(jsonPath("$.seguimientos[0].autor").value("Tecnico 9701"));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM seguimientoremisionalma s
+                JOIN derivacioninternaalma d ON d.id=s.idderivacion
+                JOIN atencionalmaaph a ON a.id=d.idatencion
+                WHERE a.codigo=? AND s.created_by='derivacion9701@example.edu.co'
+                  AND s.created_at IS NOT NULL
+                """, Integer.class, atencion));
         mockMvc.perform(get("/alma/derivaciones/internas").header("Authorization", auth)
                         .param("tipoContexto", "ATENCION_APH").param("idContexto", atencion))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].seguimientos", hasSize(1)));

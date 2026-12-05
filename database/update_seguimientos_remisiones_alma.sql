@@ -3,7 +3,6 @@ BEGIN;
 
 ALTER TABLE derivacioninternaalma ADD COLUMN IF NOT EXISTS version integer;
 ALTER TABLE derivacioninternaalma ADD COLUMN IF NOT EXISTS estado varchar(30);
-ALTER TABLE derivacioninternaalma ADD COLUMN IF NOT EXISTS resultado varchar(500);
 UPDATE derivacioninternaalma SET version = 1 WHERE version IS NULL;
 UPDATE derivacioninternaalma SET estado = 'REGISTRADA' WHERE estado IS NULL;
 ALTER TABLE derivacioninternaalma ALTER COLUMN version SET DEFAULT 1;
