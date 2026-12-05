@@ -33,7 +33,11 @@ INSERT INTO tipoidentificacion (id, codigo, nombre) VALUES
 (4, 'PA', 'Pasaporte'),
 (5, 'PPT', 'PPT'),
 (6, 'NUIP', 'NUIP'),
-(7, 'OT', 'Otro');
+(7, 'OT', 'Otro'),
+(8, 'RC', 'Registro Civil'),
+(9, 'PEP', 'Permiso Especial de Permanencia'),
+(10, 'SC', 'Salvoconducto de Permanencia'),
+(11, 'CD', 'Carné Diplomático');
 
 -- ============================================================================
 -- 4. ETNIAS

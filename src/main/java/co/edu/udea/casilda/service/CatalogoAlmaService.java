@@ -20,7 +20,8 @@ public class CatalogoAlmaService {
     private static final Set<String> CATALOGOS = Set.of(
             TIPOS_IDENTIFICACION, "estratos", "parentescos-solicitante", "destinos-internos",
             "rutas-externas", "resultados-ruta-externa", "motivos-cierre-aph", "textos-consentimiento",
-            "resultados-intento", "dimensiones-salud-mental", "vinculos-agresor");
+            "resultados-intento", "dimensiones-salud-mental", "vinculos-agresor",
+            "destinos-internos-aph", "identidades-genero", "vinculos-udea");
 
     private final CatalogoAlmaItemRepository catalogoRepository;
     private final TipoIdentificacionRepository tipoIdentificacionRepository;

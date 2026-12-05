@@ -22,6 +22,10 @@ class PrimerContactoPsicologiaMigrationIntegrationTest extends IntegrationTestBa
     @Test
     @Transactional
     void creaEsquemaIdempotenteYAdmiteIdentidadSinPersonaCentral() {
+        jdbc.queryForObject("""
+                SELECT setval(pg_get_serial_sequence('endpoint', 'id'),
+                              (SELECT MAX(id) FROM endpoint), true)
+                """, Long.class);
         ResourceDatabasePopulator migration = new ResourceDatabasePopulator(
                 new FileSystemResource("database/migration_primer_contacto_psicologia.sql"));
         migration.execute(dataSource);

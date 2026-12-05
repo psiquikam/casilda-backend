@@ -11,6 +11,12 @@ import co.edu.udea.casilda.repository.IntentoContactoPsicologiaRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import jakarta.validation.Validator;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -22,7 +28,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,6 +46,14 @@ public class NovedadPsicologiaService {
     private static final int MAX_INTENTOS = 9;
     private static final int MIN_NOTA = 5;
     private static final int MIN_JUSTIFICACION = 10;
+    private static final Set<String> CAMPOS_PERSONA_EDITABLES = Set.of(
+            "fechaNacimiento", "identidadGenero", "vinculoUniversidad",
+            "telefonoPrincipal", "correoPersonal", "ciudad", "estrato");
+    private static final Set<String> CAMPOS_PERSONA_IGNORADOS = Set.of(
+            "nombres", "apellidos", "primerNombre", "segundoNombre",
+            "primerApellido", "segundoApellido", "tipoIdentificacion", "numeroIdentificacion");
+    private static final Set<String> CAMPOS_PERSONA_PATCH = union(
+            CAMPOS_PERSONA_EDITABLES, CAMPOS_PERSONA_IGNORADOS);
 
     private final AtencionAlmaService atencionService;
     private final IntentoContactoPsicologiaRepository intentos;
@@ -45,6 +61,7 @@ public class NovedadPsicologiaService {
     private final ObjectMapper objectMapper;
     private final NamedParameterJdbcTemplate jdbc;
     private final CasosActivosPsicologiaService casosActivos;
+    private final Validator validator;
 
     @Transactional(readOnly = true)
     public NotificacionesPsicologiaResponse notificaciones(Authentication auth) {
@@ -71,6 +88,44 @@ public class NovedadPsicologiaService {
     public JsonNode obtener(String idAtencion, Authentication auth) {
         atencionService.verificarRol(auth, ROLES_LECTURA);
         AtencionAlmaAph atencion = buscarNovedad(idAtencion, false);
+        return respuestaPsicologia(atencion, auth);
+    }
+
+    @Transactional
+    public JsonNode actualizarPersona(String idAtencion, JsonNode request, Authentication auth) {
+        atencionService.verificarRol(auth, ROLES_ESCRITURA);
+        ObjectNode cuerpo = atencionService.comprobarObjeto(request, "", Set.of("version", "persona"));
+        JsonNode personaNodo = cuerpo.get("persona");
+        if (!(personaNodo instanceof ObjectNode persona)) {
+            throw atencionService.validacion(Map.of("persona", "Se esperaba un objeto."));
+        }
+        atencionService.comprobarObjeto(persona, "persona", CAMPOS_PERSONA_PATCH);
+        if (CAMPOS_PERSONA_EDITABLES.stream().noneMatch(persona::has)) {
+            throw atencionService.validacion(Map.of("persona", "Incluya al menos un campo editable."));
+        }
+
+        AtencionAlmaAph atencion = buscarNovedad(idAtencion, true);
+        Usuario actor = atencionService.usuario(auth);
+        verificarGestion(atencion, cuerpo.get("version"), actor);
+        Map<String, String> errores = validarPersona(persona);
+        if (!errores.isEmpty()) {
+            throw new AtencionAlmaException(HttpStatus.BAD_REQUEST, "VALIDACION",
+                    "Revise los datos de la persona.", errores);
+        }
+
+        ObjectNode datos = ((ObjectNode) atencion.getDatos()).deepCopy();
+        JsonNode actual = datos.path("persona");
+        ObjectNode personaActualizada = actual instanceof ObjectNode objeto
+                ? objeto.deepCopy() : objectMapper.createObjectNode();
+        CAMPOS_PERSONA_EDITABLES.stream().filter(persona::has)
+                .forEach(campo -> personaActualizada.set(campo, persona.get(campo).deepCopy()));
+        datos.set("persona", personaActualizada);
+        atencion.setDatos(datos);
+        atencion.setVersion(atencion.getVersion() + 1);
+        Instant ahora = Instant.now();
+        atencion.setFechaActualizacion(ahora);
+        atencionService.registrarEvento(atencion, actor, "ACTUALIZACION_PERSONA", ahora);
+        log.info("Actualizados datos de la persona en novedad de Psicología {}", idAtencion);
         return respuestaPsicologia(atencion, auth);
     }
 
@@ -255,6 +310,68 @@ public class NovedadPsicologiaService {
         return errores;
     }
 
+    private Map<String, String> validarPersona(ObjectNode persona) {
+        Map<String, String> errores = new LinkedHashMap<>();
+        String telefono = textoPersona(persona, "telefonoPrincipal", errores);
+        String correo = textoPersona(persona, "correoPersonal", errores);
+        String ciudad = textoPersona(persona, "ciudad", errores);
+        String identidad = textoPersona(persona, "identidadGenero", errores);
+        String vinculo = textoPersona(persona, "vinculoUniversidad", errores);
+        String fechaNacimiento = textoPersona(persona, "fechaNacimiento", errores);
+
+        JsonNode estratoNodo = persona.get("estrato");
+        Integer estrato = null;
+        if (estratoNodo != null && !estratoNodo.isNull()) {
+            if (!estratoNodo.isIntegralNumber() || !estratoNodo.canConvertToInt()) {
+                errores.put("persona.estrato", "Seleccione un estrato entre 1 y 6.");
+            } else {
+                estrato = estratoNodo.intValue();
+            }
+        }
+
+        for (var violation : validator.validate(new PersonaDatosValidables(telefono, correo, ciudad, estrato))) {
+            errores.put("persona." + violation.getPropertyPath(), violation.getMessage());
+        }
+        if (fechaNacimiento != null) {
+            try {
+                LocalDate fecha = LocalDate.parse(fechaNacimiento);
+                if (fecha.isBefore(LocalDate.of(1900, 1, 1))
+                        || fecha.isAfter(LocalDate.now(ZoneId.of("America/Bogota")))) {
+                    errores.put("persona.fechaNacimiento",
+                            "Ingrese una fecha entre el 1 de enero de 1900 y hoy.");
+                }
+            } catch (DateTimeParseException ex) {
+                errores.put("persona.fechaNacimiento", "Ingrese la fecha en formato AAAA-MM-DD.");
+            }
+        }
+        if (persona.has("identidadGenero") && persona.get("identidadGenero") != null
+                && !persona.get("identidadGenero").isNull() && identidad == null) {
+            errores.putIfAbsent("persona.identidadGenero", "Seleccione una identidad de género válida.");
+        }
+        if (persona.has("vinculoUniversidad") && persona.get("vinculoUniversidad") != null
+                && !persona.get("vinculoUniversidad").isNull() && vinculo == null) {
+            errores.putIfAbsent("persona.vinculoUniversidad", "Seleccione un vínculo válido.");
+        }
+        return errores;
+    }
+
+    private String textoPersona(ObjectNode persona, String campo, Map<String, String> errores) {
+        JsonNode valor = persona.get(campo);
+        if (valor == null || valor.isNull()) {
+            return null;
+        }
+        if (!valor.isTextual()) {
+            errores.put("persona." + campo, "El valor debe ser texto.");
+            return null;
+        }
+        return valor.textValue();
+    }
+
+    private static Set<String> union(Set<String> primero, Set<String> segundo) {
+        return java.util.stream.Stream.concat(primero.stream(), segundo.stream())
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     private IntentoContactoPsicologiaResponse respuestaIntento(IntentoContactoPsicologia intento) {
         return new IntentoContactoPsicologiaResponse("INT-%06d".formatted(intento.getId()),
                 intento.getNumero(), intento.getProtocolo(), intento.getFechaHora(), intento.getResultado(),
@@ -269,4 +386,16 @@ public class NovedadPsicologiaService {
             default -> "ADICIONAL";
         };
     }
+
+    private record PersonaDatosValidables(
+            @Pattern(regexp = "^\\+?\\d{7,15}$", message = "Ingrese un teléfono válido.")
+            String telefonoPrincipal,
+            @Email(message = "Ingrese un correo válido.")
+            @Size(max = 150, message = "Ingrese máximo 150 caracteres.")
+            String correoPersonal,
+            @Size(max = 80, message = "Ingrese máximo 80 caracteres.")
+            String ciudad,
+            @Min(value = 1, message = "Seleccione un estrato entre 1 y 6.")
+            @Max(value = 6, message = "Seleccione un estrato entre 1 y 6.")
+            Integer estrato) {}
 }

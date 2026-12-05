@@ -15,7 +15,7 @@ import java.time.Instant;
 @Getter
 @Setter
 @NoArgsConstructor
-public class AtencionAlmaAph {
+public class AtencionAlmaAph extends Auditable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -34,6 +34,9 @@ public class AtencionAlmaAph {
 
     @Column(name = "justificacionomisiontriaje", length = 1000)
     private String justificacionOmisionTriaje;
+
+    @Column(name = "peligroinminenteomisiontriaje")
+    private Boolean peligroInminenteOmisionTriaje;
 
     @Column(name = "fechaderivacion")
     private Instant fechaDerivacion;

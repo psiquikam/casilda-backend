@@ -140,7 +140,9 @@ datos sintéticos; esos recursos permanecen separados.
 Para esta versión que integra la detección de casos de Psicología, ejecutar además
 `database/migration_primer_contacto_psicologia.sql` antes de habilitar el tráfico
 al backend. Las consultas de bandeja, novedades, notificaciones, auditoría de caso
-y consulta previa APH dependen de sus tablas. El script es idempotente y también
+y consulta previa APH dependen de sus tablas. Hibernate mapea `casopsicologia` y
+`eventocasopsicologia`; aun si crea esas tablas, el script sigue siendo necesario
+para los demás objetos, índices y permisos. El script es idempotente y también
 registra los permisos de primer contacto; volver a ejecutarlo si se crean después
 los roles requeridos. Para el formulario de primer contacto, cargar además los
 catálogos provisionales con `database/insert_catalogos_primer_contacto_psicologia.sql`.
@@ -156,6 +158,54 @@ contacto; los demás módulos que creen o modifiquen casos no comparten ese bloq
 Los scripts granulares `update_*_aph.sql` se conservan como fixtures para las pruebas
 de integración que validan cada permiso o cambio por separado. No ejecutarlos uno a
 uno como migración de despliegue ni junto con el archivo consolidado.
+
+Para habilitar las nuevas variantes de Línea 123 en el catálogo de rutas externas,
+ejecutar `database/update_rutas_linea_123_alma.sql` después de cargar los catálogos
+APH y aplicar el hotfix de catálogos. El código anterior `LINEA_123` se conserva
+como dato histórico; solo las dos líneas de atención a mujeres y el código anterior
+admiten la excepción de consentimiento por peligro inminente.
+
+Después de esos scripts, ejecutar `database/update_contrato_front_linea_alma.sql`
+antes de habilitar el tráfico: alinea los códigos con el frontend, conserva inactivos
+los códigos anteriores y permite registrar constancias sin motivo. El catálogo
+de identidades de género replica el listado provisional del frontend y queda sujeto
+a aprobación. La opción de parentesco `OTRO` acepta una descripción opcional para
+compatibilidad con clientes que no muestran ese campo. Las constancias
+`SIN_DECISION` y `NO_APLICA` no requieren motivo ni consentimiento; las externas
+se registran cerradas para no impedir el cierre de la atención.
+
+Para habilitar novedades de remisiones y cierre de derivaciones internas, ejecutar
+`database/update_seguimientos_remisiones_alma.sql` antes de desplegar esta versión.
+Conserva las derivaciones existentes como `REGISTRADA` y registra los permisos de
+ADMIN y TECNICO_APH; volver a ejecutarlo si el rol técnico se crea después. La
+tabla de seguimiento se crea en este paso para instalar sus restricciones e
+índices antes del arranque; Hibernate completa las columnas mapeadas. Las novedades
+y el cierre sobre una atención requieren que siga abierta y que el técnico
+sea su responsable. Las constancias sin derivación no admiten novedades ni cierre.
+
+Antes de habilitar evidencias y remisiones desde Psicología, respaldar la base y
+ejecutar, después de la migración de primer contacto y la de seguimientos,
+`database/update_remisiones_psicologia_casos_alma.sql`. Iniciar la nueva versión
+sin habilitar el tráfico para que Hibernate actualice las tablas mapeadas y
+ejecutar después `database/update_evidencias_atencion_alma.sql` para sus permisos.
+Ambos scripts son idempotentes; ejecutarlos de nuevo si se crean después los roles.
+Las columnas de auditoría de las entidades mapeadas las agrega Hibernate; los
+registros anteriores pueden conservar esos campos vacíos.
+La atención APH admite un único PDF de hasta 10 MiB, en estado `BORRADOR` o
+`EN_GESTION_APH`. El archivo se guarda fuera de la raíz pública en
+`app.reportes.evidencias.directorio`; ese directorio debe ser persistente y
+privado. Subirlo o eliminarlo incrementa la versión de la atención.
+El Tomcat embebido acepta descartar hasta 25 MiB de una solicitud rechazada para
+que el cliente pueda recibir el error 413; esto no aumenta el límite de 10 MiB
+por archivo. En un Tomcat externo, configurar
+`maxSwallowSize="26214400"` en el conector HTTP; la propiedad de Spring solo
+configura el Tomcat embebido.
+
+Las remisiones admiten contexto de atención y de caso propio o legado. Psicología
+(`PROFESIONAL`) y `ADMIN` pueden gestionarlas en cualquier caso, incluso cerrado;
+Psicología puede gestionar remisiones de una atención derivada, aunque la novedad
+la haya tomado otro profesional. Las atenciones cerradas no admiten cambios. Los
+técnicos APH conservan el acceso a sus propias atenciones, no a contextos de caso.
 
 La migración consolidada crea el rol `TECNICO_APH` y los permisos vigentes de lectura
 de maestros para los roles que ya existan. El patrón `/maestros/**` cubre los GET
@@ -188,6 +238,9 @@ estará vacío hasta cargar texto. Se permite un texto de prueba, claramente mar
 como no oficial, solo en QA; producción requiere el texto aprobado. Los cambios futuros de códigos o etiquetas
 deben aplicarse también mediante una modificación versionada de la base de datos.
 El catálogo de tipos de identificación conserva los códigos maestros existentes.
+Para activar `RC`, `PEP`, `SC` y `CD`, ejecutar
+`database/update_tipos_identificacion.sql`; el script también sincroniza la
+secuencia cuando los IDs insertados la superan.
 
 Reglas confirmadas para los siguientes endpoints de APH:
 

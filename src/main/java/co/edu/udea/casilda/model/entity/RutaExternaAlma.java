@@ -10,20 +10,32 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "rutaexternaalma")
 @Getter
 @Setter
 @NoArgsConstructor
-public class RutaExternaAlma {
+public class RutaExternaAlma extends Auditable {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "idatencion", nullable = false, updatable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idatencion", updatable = false)
     private AtencionAlmaAph atencion;
+
+    @Column(name = "idcasopsicologia", updatable = false)
+    private Long idCasoPsicologia;
+
+    @Column(name = "codigocasopsicologia", length = 16, updatable = false)
+    private String codigoCasoPsicologia;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idcaso", updatable = false)
+    private Caso caso;
 
     @Column(nullable = false)
     private Integer version;
@@ -31,7 +43,7 @@ public class RutaExternaAlma {
     @Column(nullable = false, length = 80)
     private String entidad;
 
-    @Column(nullable = false, length = 500)
+    @Column(length = 500)
     private String motivo;
 
     @Column(name = "fechaactivacion", nullable = false)
@@ -52,4 +64,8 @@ public class RutaExternaAlma {
 
     @Column(name = "fecharegistro", nullable = false, updatable = false)
     private Instant fechaRegistro;
+
+    @OneToMany(mappedBy = "ruta", fetch = FetchType.LAZY)
+    @OrderBy("fechaHora ASC, id ASC")
+    private List<SeguimientoRemisionAlma> seguimientos = new ArrayList<>();
 }

@@ -4,9 +4,11 @@ import co.edu.udea.casilda.dto.response.PrimerContactoPsicologiaResponse;
 import co.edu.udea.casilda.exception.AtencionAlmaException;
 import co.edu.udea.casilda.model.entity.AtencionAlmaAph;
 import co.edu.udea.casilda.model.entity.Caso;
+import co.edu.udea.casilda.model.entity.CasoPsicologia;
 import co.edu.udea.casilda.model.entity.Persona;
 import co.edu.udea.casilda.model.entity.Usuario;
 import co.edu.udea.casilda.repository.CasoRepository;
+import co.edu.udea.casilda.repository.CasoPsicologiaRepository;
 import co.edu.udea.casilda.repository.CreacionCasoPsicologiaRepository;
 import co.edu.udea.casilda.repository.PersonaRepository;
 import co.edu.udea.casilda.repository.TipoIdentificacionRepository;
@@ -42,7 +44,9 @@ public class PrimerContactoPsicologiaService {
     private final PersonaRepository personas;
     private final TipoIdentificacionRepository tipos;
     private final CasoRepository casos;
+    private final CasoPsicologiaRepository casosPsicologia;
     private final AuditoriaCasoService auditoriaCaso;
+    private final AuditoriaCasoPsicologiaService auditoriaPsicologia;
     private final JdbcTemplate jdbc;
 
     @Transactional
@@ -124,26 +128,38 @@ public class PrimerContactoPsicologiaService {
 
         Persona persona = actualizarPersona(tipo, documento, contenido.datos().path("persona"), personaDatos);
         OffsetDateTime fecha = OffsetDateTime.ofInstant(ahora, ZoneOffset.UTC);
-        OffsetDateTime control = OffsetDateTime.ofInstant(contenido.proximoControl(), ZoneOffset.UTC);
+        CasoPsicologia casoPsicologia = null;
         if (!vinculado) {
-            Integer tipoId = tipos.findByCodigo(tipo).orElseThrow().getId();
             String prioridad = atencion.getTriaje() == null ? "ALTA" : switch (atencion.getTriaje()) {
                 case "ALTO" -> "ALTA";
                 case "MEDIO" -> "MEDIA";
                 case "BAJO" -> "BAJA";
                 default -> throw new IllegalStateException("Triaje inválido en la atención");
             };
-            casoPropio = jdbc.queryForObject("""
-                    INSERT INTO casopsicologia (codigo,version,estado,prioridad,idtipoidentificacion,
-                        numerodocumento,idpersona,idprofesional,triajeaph,fechaapertura,fechaactualizacion,proximocontrol)
-                    VALUES (?,1,'ABIERTO',?,?,?,?,?,?,?,?,?) RETURNING id
-                    """, Long.class, codigo, prioridad, tipoId, documento, persona == null ? null : persona.getId(),
-                    actor.getId(), atencion.getTriaje(), fecha, fecha, control);
+            casoPsicologia = new CasoPsicologia();
+            casoPsicologia.setCodigo(codigo);
+            casoPsicologia.setVersion(1);
+            casoPsicologia.setEstado("ABIERTO");
+            casoPsicologia.setPrioridad(prioridad);
+            casoPsicologia.setTipoIdentificacion(tipos.findByCodigo(tipo).orElseThrow());
+            casoPsicologia.setNumeroDocumento(documento);
+            casoPsicologia.setPersona(persona);
+            casoPsicologia.setProfesional(actor);
+            casoPsicologia.setTriajeAph(atencion.getTriaje());
+            casoPsicologia.setFechaApertura(ahora);
+            casoPsicologia.setFechaActualizacion(ahora);
+            casoPsicologia.setProximoControl(contenido.proximoControl());
+            casoPsicologia = casosPsicologia.saveAndFlush(casoPsicologia);
+            casoPropio = casoPsicologia.getId();
         } else if (casoPropio != null) {
-            jdbc.update("""
-                    UPDATE casopsicologia SET version=version+1, fechaactualizacion=?, proximocontrol=?,
-                        idpersona=COALESCE(idpersona, ?) WHERE id=?
-                    """, fecha, control, persona == null ? null : persona.getId(), casoPropio);
+            casoPsicologia = casosPsicologia.findById(casoPropio).orElseThrow();
+            casoPsicologia.setVersion(casoPsicologia.getVersion() + 1);
+            casoPsicologia.setFechaActualizacion(ahora);
+            casoPsicologia.setProximoControl(contenido.proximoControl());
+            if (casoPsicologia.getPersona() == null) {
+                casoPsicologia.setPersona(persona);
+            }
+            casosPsicologia.saveAndFlush(casoPsicologia);
         }
 
         ObjectNode datosClinicos = contenido.datos().deepCopy();
@@ -163,11 +179,8 @@ public class PrimerContactoPsicologiaService {
                 """, atencion.getId(), casoPropio, casoExistente == null ? null : casoExistente.getId(),
                 actor.getId(), fecha, datosClinicos.toString());
         if (casoPropio != null) {
-            jdbc.update("""
-                    INSERT INTO eventocasopsicologia (idcasopsicologia,idusuario,accion,detalle,fecha)
-                    VALUES (?,?,?,?,?)
-                    """, casoPropio, actor.getId(), vinculado ? "VINCULACION" : "CREACION",
-                    vinculado ? "Se vinculó una atención de Psicología." : "Se creó el caso de Psicología.", fecha);
+            auditoriaPsicologia.registrar(casoPsicologia, actor, vinculado ? "VINCULACION" : "CREACION",
+                    vinculado ? "Se vinculó una atención de Psicología." : "Se creó el caso de Psicología.", ahora);
         } else {
             auditoriaCaso.registrar(casoExistente, actor, "VINCULACION", "Se vinculó una atención de Psicología.");
         }

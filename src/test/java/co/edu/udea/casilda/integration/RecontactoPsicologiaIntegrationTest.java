@@ -164,6 +164,13 @@ class RecontactoPsicologiaIntegrationTest extends IntegrationTestBase {
                 "SELECT estado FROM casopsicologia WHERE codigo='CAS-2090-000002'", String.class));
         assertEquals(2, jdbc.queryForObject(
                 "SELECT version FROM casopsicologia WHERE codigo='CAS-2090-000002'", Integer.class));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM casopsicologia c
+                JOIN eventocasopsicologia e ON e.idcasopsicologia=c.id
+                WHERE c.codigo='CAS-2090-000002' AND c.modified_by='admin@udea.edu.co'
+                  AND c.modified_at IS NOT NULL AND e.created_by='admin@udea.edu.co'
+                  AND e.created_at IS NOT NULL
+                """, Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM seguimientoatencion", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM primercontactopsicologia", Integer.class));
         mockMvc.perform(get("/alma/psicologia/novedades/{id}", ATENCION).header("Authorization", admin))

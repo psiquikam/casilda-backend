@@ -21,7 +21,8 @@ public class ValidacionPrimerContactoPsicologia {
     private static final Set<String> CAMPOS = Set.of("version", "consentimiento", "persona",
             "valoracionRiesgo", "dimensiones", "presuntoAgresor", "acuerdos", "proximoControl", "vincularA");
     private static final Set<String> CAMPOS_PERSONA = Set.of("primerNombre", "segundoNombre",
-            "primerApellido", "segundoApellido", "telefonoPrincipal", "correoPersonal", "ciudad", "estrato");
+            "primerApellido", "segundoApellido", "fechaNacimiento", "identidadGenero", "vinculoUniversidad",
+            "telefonoPrincipal", "correoPersonal", "ciudad", "estrato");
     private static final Set<String> CAMPOS_AGRESOR = Set.of("nombres", "apellidos", "vinculo",
             "convivencia", "observaciones");
     private final AtencionAlmaService atencionService;
@@ -39,9 +40,7 @@ public class ValidacionPrimerContactoPsicologia {
         if (caracterizacion != null && !caracterizacion.isNull()) {
             ObjectNode persona = atencionService.comprobarObjeto(caracterizacion, "persona", CAMPOS_PERSONA);
             ObjectNode original = atencionService.comprobarObjeto(atencion.get("persona"), "persona",
-                    Set.of("tipoIdentificacion", "numeroIdentificacion", "primerNombre", "segundoNombre",
-                            "primerApellido", "segundoApellido", "telefonoPrincipal", "correoPersonal",
-                            "ciudad", "estrato"));
+                    AtencionAlmaService.CAMPOS_PERSONA);
             original.setAll(persona);
         }
         atencionService.validarTipos(atencion);

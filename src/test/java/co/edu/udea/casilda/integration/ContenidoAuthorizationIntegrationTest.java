@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.annotation.Transactional;
 
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
@@ -17,6 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * público del Home no exige autenticación, y el CRUD administrativo está
  * restringido a ADMIN y GESTOR_CONTENIDO.
  */
+@Transactional
 class ContenidoAuthorizationIntegrationTest extends IntegrationTestBase {
 
     private static final String CONTENIDO_VALIDO = """

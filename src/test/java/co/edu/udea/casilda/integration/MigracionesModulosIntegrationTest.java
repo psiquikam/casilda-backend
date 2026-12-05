@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -113,6 +114,45 @@ class MigracionesModulosIntegrationTest {
                 + "WHERE table_schema=current_schema() AND table_name='limitebandejaaph'"));
         assertEquals(1, contar("SELECT COUNT(*) FROM pg_indexes WHERE indexname = 'atencion_cita_unique_idx'"));
         assertEquals(1, contar("SELECT COUNT(*) FROM estadocita WHERE id = 4 AND nombre = 'Atendida'"));
+    }
+
+    @Test
+    void migracionAgregaIndicadorDePeligroYConservaElValorDeAtencionesPrevias() {
+        jdbc.execute("ALTER TABLE atencionalmaaph DROP COLUMN IF EXISTS peligroinminenteomisiontriaje");
+        jdbc.update("""
+                INSERT INTO atencionalmaaph
+                    (codigo,version,estado,justificacionomisiontriaje,datos,fecha_creacion,fecha_actualizacion)
+                VALUES ('ALMA-2026-987653',1,'EN_GESTION_APH','Justificación histórica',
+                        '{"persona":{}}'::jsonb,now(),now())
+                """);
+
+        new ResourceDatabasePopulator(new FileSystemResource("database/migration_alma_aph.sql"))
+                .execute(dataSource);
+
+        assertTrue(jdbc.queryForObject("""
+                SELECT peligroinminenteomisiontriaje
+                FROM atencionalmaaph WHERE codigo='ALMA-2026-987653'
+                """, Boolean.class));
+    }
+
+    @Test
+    void migracionDeTiposDeIdentificacionEsIdempotente() throws IOException {
+        String migracion = Files.readString(Path.of("database/update_tipos_identificacion.sql"));
+        jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('tipoidentificacion', 'id'), 1, true)", Long.class);
+        jdbc.execute(migracion);
+        jdbc.execute(migracion);
+
+        assertEquals(4, contar("""
+                SELECT COUNT(*) FROM tipoidentificacion
+                WHERE codigo IN ('RC','PEP','SC','CD') AND activo = true
+                """));
+        Long maximo = jdbc.queryForObject("SELECT MAX(id) FROM tipoidentificacion", Long.class);
+        assertEquals(maximo, jdbc.queryForObject("SELECT last_value FROM tipoidentificacion_id_seq", Long.class));
+        long siguiente = maximo + 100;
+        jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('tipoidentificacion', 'id'), ?, true)",
+                Long.class, siguiente);
+        jdbc.execute(migracion);
+        assertEquals(siguiente, jdbc.queryForObject("SELECT last_value FROM tipoidentificacion_id_seq", Long.class));
     }
 
     private int permisos(String path, String metodo, String rol) {

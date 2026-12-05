@@ -63,6 +63,32 @@ class ValidacionPrimerContactoPsicologiaIntegrationTest extends IntegrationTestB
     }
 
     @Test
+    void combinaCaracterizacionNuevaConDatosPreviosSinMutarLaAtencion() {
+        ObjectNode personaAtencion = (ObjectNode) atencion.get("persona");
+        personaAtencion.put("fechaNacimiento", "2000-02-29");
+        personaAtencion.put("identidadGenero", "IDENTIDAD_PREVIA");
+        personaAtencion.put("vinculoUniversidad", "VINCULO_PREVIO");
+        ObjectNode personaRequest = (ObjectNode) request.get("persona");
+        personaRequest.put("identidadGenero", "IDENTIDAD_NUEVA");
+        personaRequest.putNull("vinculoUniversidad");
+
+        var resultado = validacion.validar(request, atencion, AHORA);
+
+        assertEquals("2000-02-29", resultado.persona().path("fechaNacimiento").asText());
+        assertEquals("IDENTIDAD_NUEVA", resultado.persona().path("identidadGenero").asText());
+        assertTrue(resultado.persona().path("vinculoUniversidad").isNull());
+        assertEquals("IDENTIDAD_PREVIA", personaAtencion.path("identidadGenero").asText());
+        assertEquals("VINCULO_PREVIO", personaAtencion.path("vinculoUniversidad").asText());
+    }
+
+    @Test
+    void rechazaFechaDeNacimientoInvalidaEnPrimerContacto() {
+        ((ObjectNode) request.get("persona")).put("fechaNacimiento", "1899-12-31");
+        var ex = assertThrows(AtencionAlmaException.class, () -> validacion.validar(request, atencion, AHORA));
+        assertTrue(ex.getDetalles().containsKey("persona.fechaNacimiento"));
+    }
+
+    @Test
     void permiteNombresOAgresorAusentesYCanalDeRemision() {
         request.remove("persona");
         request.remove("dimensiones");

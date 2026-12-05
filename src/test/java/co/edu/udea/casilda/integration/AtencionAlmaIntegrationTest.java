@@ -25,8 +25,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class AtencionAlmaIntegrationTest extends IntegrationTestBase {
     private static final String REQUEST = """
-            {"canalIngreso":"LLAMADA","persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001"},
-             "motivoConsulta":"Motivo de prueba","notaAph":"Nota de prueba"}
+            {"canalIngreso":"LLAMADA","motivoConsulta":"Motivo de prueba","notaAph":"Nota de prueba",
+             "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001",
+                        "telefonoPrincipal":"3001234567"}}
             """;
 
     @Autowired
@@ -218,7 +219,8 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                                  "numeroIdentificacion":"1000000001","telefonoPrincipal":"incorrecto"}}
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detalles['persona.telefonoPrincipal']").value("Ingrese un teléfono válido."));
+                .andExpect(jsonPath("$.detalles['persona.telefonoPrincipal']")
+                        .value("Ingrese un teléfono de 7 a 12 dígitos."));
         String id = objectMapper.readTree(mockMvc.perform(post("/alma/atenciones-aph")
                         .header("Authorization", auth).contentType(APPLICATION_JSON).content(REQUEST))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
@@ -303,6 +305,9 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.triaje").value(nullValue()))
                 .andExpect(jsonPath("$.omisionTriaje.peligroInminente").value(true))
                 .andExpect(jsonPath("$.omisionTriaje.justificacion").value("Situación urgente"));
+        assertEquals(Boolean.TRUE, jdbc.queryForObject("""
+                SELECT peligroinminenteomisiontriaje FROM atencionalmaaph WHERE codigo=?
+                """, Boolean.class, id));
         mockMvc.perform(patch("/alma/atenciones-aph/{id}", id).header("Authorization", auth)
                         .contentType(APPLICATION_JSON).content("{\"version\":3,\"motivoConsulta\":\"Nuevo motivo\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4))
@@ -323,6 +328,34 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                 SELECT count(*) FROM eventoatencionalma e
                 JOIN atencionalmaaph a ON a.id=e.idatencion WHERE a.codigo=?
                 """, Integer.class, id));
+    }
+
+    @Test
+    @Transactional
+    void permiteOmitirTriajeSinPeligroInminenteYLoDevuelveTrasRecargar() throws Exception {
+        String auth = bearer("aph1@example.edu.co");
+        String id = objectMapper.readTree(mockMvc.perform(post("/alma/atenciones-aph")
+                        .header("Authorization", auth).contentType(APPLICATION_JSON).content(REQUEST))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
+                .path("idAtencion").asText();
+
+        mockMvc.perform(put("/alma/atenciones-aph/{id}/triaje", id).header("Authorization", auth)
+                        .contentType(APPLICATION_JSON).content("""
+                                {"version":1,"peligroInminente":false,
+                                 "justificacionOmision":"La persona no pudo realizar el triaje"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.triaje").value(nullValue()))
+                .andExpect(jsonPath("$.omisionTriaje.peligroInminente").value(false))
+                .andExpect(jsonPath("$.omisionTriaje.justificacion")
+                        .value("La persona no pudo realizar el triaje"));
+
+        mockMvc.perform(get("/alma/atenciones-aph/{id}", id).header("Authorization", auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.omisionTriaje.peligroInminente").value(false));
+        assertEquals(Boolean.FALSE, jdbc.queryForObject("""
+                SELECT peligroinminenteomisiontriaje FROM atencionalmaaph WHERE codigo=?
+                """, Boolean.class, id));
     }
 
     @Test
@@ -402,6 +435,7 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                     .andExpect(jsonPath("$.omisionTriaje.justificacion").value(justificacion));
             version++;
         }
+
         for (String nivel : new String[]{"ALTO", "MEDIO", "BAJO"}) {
             mockMvc.perform(put("/alma/atenciones-aph/{id}/triaje", id).header("Authorization", auth)
                             .contentType(APPLICATION_JSON)
@@ -409,5 +443,137 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.triaje").value(nivel));
             version++;
         }
+    }
+
+    @Test
+    @Transactional
+    void admiteCamposAdicionalesYValidaFechaLugarYDatosDelTercero() throws Exception {
+        String auth = bearer("aph1@example.edu.co");
+        mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", auth)
+                        .contentType(APPLICATION_JSON).content("""
+                                {"canalIngreso":"LLAMADA","lugarOcurrencia":"DENTRO_UDEA",
+                                 "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001",
+                                   "fechaNacimiento":"2000-02-29","identidadGenero":"MUJER_CIS",
+                                   "vinculoUniversidad":"ESTUDIANTE"},
+                                 "solicitante":{"esTercero":true,"parentesco":"OTRO",
+                                   "parentescoOtro":"Tía","correo":"tercera@example.edu.co"}}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.lugarOcurrencia").value("DENTRO_UDEA"))
+                .andExpect(jsonPath("$.persona.fechaNacimiento").value("2000-02-29"))
+                .andExpect(jsonPath("$.persona.identidadGenero").value("MUJER_CIS"))
+                .andExpect(jsonPath("$.persona.vinculoUniversidad").value("ESTUDIANTE"))
+                .andExpect(jsonPath("$.solicitante.parentescoOtro").value("Tía"))
+                .andExpect(jsonPath("$.solicitante.correo").value("tercera@example.edu.co"));
+
+        mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", auth)
+                        .contentType(APPLICATION_JSON).content("""
+                                {"canalIngreso":"LLAMADA","lugarOcurrencia":"CAMPUS",
+                                 "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001",
+                                   "fechaNacimiento":"2099-01-01"},
+                                 "solicitante":{"esTercero":true,"parentesco":"OTRO",
+                                   "correo":"no-es-correo","parentescoOtro":" "}}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detalles.lugarOcurrencia").exists())
+                .andExpect(jsonPath("$.detalles['persona.fechaNacimiento']").exists())
+                .andExpect(jsonPath("$.detalles['solicitante.correo']").exists());
+
+        JsonNode creada = objectMapper.readTree(mockMvc.perform(post("/alma/atenciones-aph")
+                        .header("Authorization", auth).contentType(APPLICATION_JSON).content("""
+                                {"canalIngreso":"LLAMADA",
+                                 "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001"},
+                                 "solicitante":{"esTercero":true,"parentesco":"OTRO"}}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.solicitante.parentesco").value("OTRO"))
+                .andReturn().getResponse().getContentAsString());
+        mockMvc.perform(patch("/alma/atenciones-aph/{id}", creada.path("idAtencion").asText())
+                        .header("Authorization", auth).contentType(APPLICATION_JSON)
+                        .content("{\"version\":1,\"motivoConsulta\":\"Consulta de prueba\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.solicitante.parentesco").value("OTRO"));
+
+        mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", auth)
+                        .contentType(APPLICATION_JSON).content("""
+                                {"canalIngreso":"LLAMADA",
+                                 "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001"},
+                                 "solicitante":{"esTercero":true}}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detalles['solicitante.parentesco']").exists());
+    }
+
+    @Test
+    @Transactional
+    void exigeTelefonoValidoAntesDeRegistrarTriaje() throws Exception {
+        String auth = bearer("aph1@example.edu.co");
+        String id = objectMapper.readTree(mockMvc.perform(post("/alma/atenciones-aph")
+                        .header("Authorization", auth).contentType(APPLICATION_JSON).content("""
+                                {"canalIngreso":"LLAMADA","motivoConsulta":"Motivo de prueba",
+                                 "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001"}}
+                                """))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
+                .path("idAtencion").asText();
+
+        mockMvc.perform(put("/alma/atenciones-aph/{id}/triaje", id).header("Authorization", auth)
+                        .contentType(APPLICATION_JSON).content("{\"version\":1,\"triaje\":\"MEDIO\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detalles['persona.telefonoPrincipal']").exists());
+    }
+
+    @Test
+    @Transactional
+    void validaLosLimitesDeLongitudDelTelefonoDeLaPersona() throws Exception {
+        String auth = bearer("aph1@example.edu.co");
+        for (String telefono : new String[]{"1234567", "123456789012"}) {
+            mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", auth)
+                            .contentType(APPLICATION_JSON).content("""
+                                    {"canalIngreso":"LLAMADA",
+                                     "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001",
+                                                "telefonoPrincipal":"%s"}}
+                                    """.formatted(telefono)))
+                    .andExpect(status().isCreated());
+        }
+        for (String telefono : new String[]{"123456", "1234567890123", "+1234567"}) {
+            mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", auth)
+                            .contentType(APPLICATION_JSON).content("""
+                                    {"canalIngreso":"LLAMADA",
+                                     "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001",
+                                                "telefonoPrincipal":"%s"}}
+                                    """.formatted(telefono)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detalles['persona.telefonoPrincipal']").exists());
+        }
+    }
+
+    @Test
+    @Transactional
+    void validaLosNuevosTiposDeDocumentoConSusFormatosYLongitudes() throws Exception {
+        String auth = bearer("aph1@example.edu.co");
+        var documentos = java.util.Map.of(
+                "RC", "12345678901",
+                "PEP", "123456789012345",
+                "SC", "AB12345678901234",
+                "CD", "CD12345678901234");
+        for (var documento : documentos.entrySet()) {
+            String cuerpo = objectMapper.writeValueAsString(java.util.Map.of(
+                    "canalIngreso", "LLAMADA",
+                    "persona", java.util.Map.of(
+                            "tipoIdentificacion", documento.getKey(),
+                            "numeroIdentificacion", documento.getValue())));
+            mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", auth)
+                            .contentType(APPLICATION_JSON).content(cuerpo))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.persona.tipoIdentificacion").value(documento.getKey()));
+        }
+
+        mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", auth)
+                        .contentType(APPLICATION_JSON).content("""
+                                {"canalIngreso":"LLAMADA",
+                                 "persona":{"tipoIdentificacion":"RC","numeroIdentificacion":"A123"}}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detalles['persona.numeroIdentificacion']").exists());
     }
 }
