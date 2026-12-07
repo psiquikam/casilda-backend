@@ -41,6 +41,20 @@ public class DerivacionInternaAlmaController {
         return ResponseEntity.ok(service.listar(tipoContexto, idContexto, auth));
     }
 
+    @PostMapping("/{idDerivacion}/seguimientos")
+    @Operation(summary = "Registrar una novedad de una derivación interna")
+    public ResponseEntity<DerivacionInternaAlmaResponse> agregarSeguimiento(@PathVariable String idDerivacion,
+            @Valid @RequestBody JsonNode request, Authentication auth) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.agregarSeguimiento(idDerivacion, request, auth));
+    }
+
+    @PatchMapping("/{idDerivacion}")
+    @Operation(summary = "Cerrar una derivación interna")
+    public ResponseEntity<DerivacionInternaAlmaResponse> cerrar(@PathVariable String idDerivacion,
+            @Valid @RequestBody JsonNode request, Authentication auth) {
+        return ResponseEntity.ok(service.cerrar(idDerivacion, request, auth));
+    }
+
     @ExceptionHandler(AtencionAlmaException.class)
     public ResponseEntity<Map<String, Object>> error(AtencionAlmaException ex) {
         return ResponseEntity.status(ex.getStatus()).body(Map.of(

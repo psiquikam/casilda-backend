@@ -54,7 +54,8 @@ class CierreAlmaAphIntegrationTest extends IntegrationTestBase {
         return objectMapper.readTree(mockMvc.perform(post("/alma/atenciones-aph")
                         .header("Authorization", auth).contentType(APPLICATION_JSON).content("""
                                 {"canalIngreso":"LLAMADA",
-                                 "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001"},
+                                 "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001",
+                                            "telefonoPrincipal":"3001234567"},
                                  "motivoConsulta":"Motivo ficticio"}
                                 """))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())

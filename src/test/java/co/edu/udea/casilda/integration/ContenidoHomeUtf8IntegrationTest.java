@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -29,6 +30,13 @@ class ContenidoHomeUtf8IntegrationTest extends IntegrationTestBase {
 
     @Test
     void devuelveTextosConTildesYEneEnUtf8() throws Exception {
+        Contenido otro = new Contenido();
+        otro.setTitulo("Contenido de prueba");
+        otro.setContenido("Otro contenido vigente");
+        otro.setVigenciaInicio(Instant.now().minus(1, ChronoUnit.DAYS));
+        otro.setSeccion(SeccionContenidoEnum.INFORMACION);
+        entityManager.persist(otro);
+
         Contenido contenido = new Contenido();
         contenido.setImagen("assets/distintivo_casilda_morado.svg");
         contenido.setTitulo("¿Quién es CASILDA?");
@@ -46,9 +54,10 @@ class ContenidoHomeUtf8IntegrationTest extends IntegrationTestBase {
         mockMvc.perform(get("/contenidos/home").accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$[0].titulo").value("¿Quién es CASILDA?"))
-                .andExpect(jsonPath("$[0].contenido").value(
-                        "Es el sistema de vigilancia en salud pública de la UdeA para el abordaje "
-                                + "de las discriminaciones y violencias basadas en género."));
+                .andExpect(jsonPath("$[?(@.id == %d)].titulo".formatted(contenido.getId()))
+                        .value(contains("¿Quién es CASILDA?")))
+                .andExpect(jsonPath("$[?(@.id == %d)].contenido".formatted(contenido.getId()))
+                        .value(contains("Es el sistema de vigilancia en salud pública de la UdeA para el abordaje "
+                                + "de las discriminaciones y violencias basadas en género.")));
     }
 }

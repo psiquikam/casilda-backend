@@ -28,6 +28,8 @@ public class AtencionAlmaDatos {
     @Size(max = 2000, message = "Ingrese máximo 2000 caracteres.")
     private String notaAph;
 
+    private String lugarOcurrencia;
+
     private Boolean aceptaPsicologia;
 
     @Data
@@ -50,7 +52,13 @@ public class AtencionAlmaDatos {
         @Size(max = 100, message = "Ingrese máximo 100 caracteres.")
         private String segundoApellido;
 
-        @Pattern(regexp = "^\\+?\\d{7,15}$", message = "Ingrese un teléfono válido.")
+        private String fechaNacimiento;
+
+        private String identidadGenero;
+
+        private String vinculoUniversidad;
+
+        @Pattern(regexp = "^[0-9]{7,12}$", message = "Ingrese un teléfono de 7 a 12 dígitos.")
         private String telefonoPrincipal;
 
         @Email(message = "Ingrese un correo válido.")
@@ -79,7 +87,14 @@ public class AtencionAlmaDatos {
         @Pattern(regexp = "^\\+?\\d{7,15}$", message = "Ingrese un teléfono válido.")
         private String telefono;
 
+        @Email(message = "Ingrese un correo válido.")
+        @Size(max = 150, message = "Ingrese máximo 150 caracteres.")
+        private String correo;
+
         @Size(max = 80, message = "Ingrese máximo 80 caracteres.")
         private String parentesco;
+
+        @Size(max = 100, message = "Ingrese máximo 100 caracteres.")
+        private String parentescoOtro;
     }
 }

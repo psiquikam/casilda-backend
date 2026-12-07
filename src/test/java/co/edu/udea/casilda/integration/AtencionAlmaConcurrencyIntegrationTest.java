@@ -106,7 +106,8 @@ class AtencionAlmaConcurrencyIntegrationTest extends IntegrationTestBase {
                                 .header("Authorization", auth).contentType(APPLICATION_JSON)
                                 .content("""
                                         {"canalIngreso":"LLAMADA","motivoConsulta":"Prueba",
-                                         "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001"}}
+                                         "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001",
+                                                    "telefonoPrincipal":"3001234567"}}
                                         """))
                         .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
                 codigo = objectMapper.readTree(cuerpo).path("idAtencion").asText();

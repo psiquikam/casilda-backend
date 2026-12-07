@@ -48,6 +48,13 @@ public class RutaExternaAlmaController {
         return ResponseEntity.ok(service.actualizar(idRuta, request, auth));
     }
 
+    @PostMapping("/{idRuta}/seguimientos")
+    @Operation(summary = "Registrar una novedad de una ruta externa")
+    public ResponseEntity<RutaExternaAlmaResponse> agregarSeguimiento(@PathVariable String idRuta,
+            @Valid @RequestBody JsonNode request, Authentication auth) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.agregarSeguimiento(idRuta, request, auth));
+    }
+
     @ExceptionHandler(AtencionAlmaException.class)
     public ResponseEntity<Map<String, Object>> error(AtencionAlmaException ex) {
         return ResponseEntity.status(ex.getStatus()).body(Map.of(

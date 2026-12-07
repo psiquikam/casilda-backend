@@ -34,6 +34,14 @@ public class NovedadPsicologiaController {
         return ResponseEntity.ok(service.obtener(idAtencion, auth));
     }
 
+    @PatchMapping("/{idAtencion}/persona")
+    @Operation(summary = "Actualizar datos de contacto y caracterización de la persona")
+    public ResponseEntity<JsonNode> actualizarPersona(@PathVariable String idAtencion,
+                                                       @RequestBody JsonNode request,
+                                                       Authentication auth) {
+        return ResponseEntity.ok(service.actualizarPersona(idAtencion, request, auth));
+    }
+
     @GetMapping("/{idAtencion}/intentos")
     @Operation(summary = "Consultar intentos de contacto de una novedad")
     public ResponseEntity<List<IntentoContactoPsicologiaResponse>> listarIntentos(

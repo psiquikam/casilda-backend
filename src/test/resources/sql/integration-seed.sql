@@ -120,7 +120,11 @@ INSERT INTO municipio (id, codigo, nombre, iddepartamento) VALUES (1, '05001', '
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO tipoidentificacion (id, codigo, nombre, activo) VALUES
     (1, 'CC', 'Cédula', true),
-    (2, 'TI', 'Tarjeta de identidad', true)
+    (2, 'TI', 'Tarjeta de identidad', true),
+    (8, 'RC', 'Registro Civil', true),
+    (9, 'PEP', 'Permiso Especial de Permanencia', true),
+    (10, 'SC', 'Salvoconducto de Permanencia', true),
+    (11, 'CD', 'Carné Diplomático', true)
 ON CONFLICT (id) DO NOTHING;
 INSERT INTO tipocorreo (id, nombre) VALUES (1, 'Personal') ON CONFLICT (id) DO NOTHING;
 INSERT INTO tipocorreo (id, nombre) VALUES (2, 'Correo Personal') ON CONFLICT (id) DO NOTHING;

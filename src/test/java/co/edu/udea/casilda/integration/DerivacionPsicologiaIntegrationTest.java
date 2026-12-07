@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.sql.DataSource;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -23,6 +24,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -62,12 +64,17 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
     }
 
     private String crear(String auth, String nivel) throws Exception {
+        return crear(auth, nivel, "1000000001");
+    }
+
+    private String crear(String auth, String nivel, String documento) throws Exception {
         String id = objectMapper.readTree(mockMvc.perform(post("/alma/atenciones-aph")
                         .header("Authorization", auth).contentType(APPLICATION_JSON).content("""
                                 {"canalIngreso":"LLAMADA","motivoConsulta":"Prueba",
-                                 "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001",
-                                            "primerNombre":"Persona","primerApellido":"Prueba"}}
-                                """))
+                                 "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"%s",
+                                            "primerNombre":"Persona","primerApellido":"Prueba",
+                                            "telefonoPrincipal":"3001234567"}}
+                                """.formatted(documento)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
                 .path("idAtencion").asText();
         if (nivel != null) {
@@ -127,6 +134,64 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
 
     @Test
     @Transactional
+    void actualizaDatosEditablesDePersonaSinCambiarIdentificacionNiNombres() throws Exception {
+        jdbc.update("""
+                INSERT INTO catalogoalmaitem (catalogo,codigo,etiqueta,activo)
+                VALUES ('textos-consentimiento','prueba-v1','Texto ficticio exclusivo de prueba',true)
+                """);
+        String tecnico = bearer("derivar@example.edu.co");
+        String id = crear(tecnico, "MEDIO");
+        mockMvc.perform(post("/alma/atenciones-aph/{id}/derivaciones/psicologia", id)
+                        .header("Authorization", tecnico).contentType(APPLICATION_JSON)
+                        .content("{\"version\":2,\"consentimiento\":" + CONSENTIMIENTO + "}"))
+                .andExpect(status().isCreated());
+
+        String psicologia = bearer("profesional@udea.edu.co");
+        String base = "/alma/psicologia/novedades/{id}/persona";
+        String datos = """
+                {"fechaNacimiento":"2000-02-29","identidadGenero":"MUJER_CIS",
+                 "vinculoUniversidad":"ESTUDIANTE","telefonoPrincipal":"3001234567",
+                 "correoPersonal":"persona@example.edu.co","ciudad":"Medellín","estrato":3,
+                 "primerNombre":"No cambiar","tipoIdentificacion":"TI",
+                 "numeroIdentificacion":"9999999999"}
+                """;
+
+        mockMvc.perform(patch(base, id).header("Authorization", psicologia).contentType(APPLICATION_JSON)
+                        .content("{\"version\":3,\"persona\":" + datos + "}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.codigo").value("NOVEDAD_NO_TOMADA"));
+
+        mockMvc.perform(post("/alma/bandeja/psicologia/{id}/tomar", id)
+                        .header("Authorization", psicologia).contentType(APPLICATION_JSON)
+                        .content("{\"version\":3}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(4));
+
+        mockMvc.perform(patch(base, id).header("Authorization", psicologia).contentType(APPLICATION_JSON)
+                        .content("{\"version\":3,\"persona\":" + datos + "}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.codigo").value("CONFLICTO_VERSION"));
+
+        mockMvc.perform(patch(base, id).header("Authorization", psicologia).contentType(APPLICATION_JSON)
+                        .content("{\"version\":4,\"persona\":" + datos + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(5))
+                .andExpect(jsonPath("$.persona.fechaNacimiento").value("2000-02-29"))
+                .andExpect(jsonPath("$.persona.telefonoPrincipal").value("3001234567"))
+                .andExpect(jsonPath("$.persona.primerNombre").value("Persona"))
+                .andExpect(jsonPath("$.persona.tipoIdentificacion").value("CC"))
+                .andExpect(jsonPath("$.persona.numeroIdentificacion").value("1000000001"));
+
+        mockMvc.perform(patch(base, id).header("Authorization", psicologia).contentType(APPLICATION_JSON)
+                        .content("""
+                                {"version":5,"persona":{"fechaNacimiento":"2099-01-01"}}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"))
+                .andExpect(jsonPath("$.detalles['persona.fechaNacimiento']").exists());
+    }
+
+    @Test
+    @Transactional
     void derivaYEntregaEnBandejaConSlaYPagina() throws Exception {
         jdbc.update("""
                 INSERT INTO catalogoalmaitem (catalogo,codigo,etiqueta,activo)
@@ -163,6 +228,11 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.items[1].triaje").value("MEDIO"))
                 .andExpect(jsonPath("$.items[0].recontacto").value(false));
         mockMvc.perform(get("/alma/bandeja/psicologia").header("Authorization", psicologia)
+                        .param("page", "1").param("size", "2"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].triaje").value("BAJO"));
+        mockMvc.perform(get("/alma/bandeja/psicologia").header("Authorization", psicologia)
                         .param("triaje", "BAJO").param("semaforo", "VERDE").param("documento", "0001"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].triaje").value("BAJO"));
@@ -176,6 +246,81 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detalles.page").exists());
         assertEquals(3, jdbc.queryForObject("SELECT count(*) FROM eventoatencionalma WHERE accion='DERIVACION'",
                 Integer.class));
+    }
+
+    @Test
+    @Transactional
+    void clasificaSemaforoParaCadaTriajeYCuentaVencimientos() throws Exception {
+        jdbc.update("""
+                INSERT INTO catalogoalmaitem (catalogo,codigo,etiqueta,activo)
+                VALUES ('textos-consentimiento','prueba-v1','Texto ficticio exclusivo de prueba',true)
+                """);
+        String tecnico = bearer("derivar@example.edu.co");
+        String psicologia = bearer("profesional@udea.edu.co");
+        JsonNode notificacionesAntes = objectMapper.readTree(mockMvc.perform(
+                        get("/alma/psicologia/notificaciones").header("Authorization", psicologia))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        List<String> atenciones = new ArrayList<>();
+        List<String> triajes = List.of("ALTO", "MEDIO", "BAJO");
+        List<Integer> porcentajesTranscurridos = List.of(49, 51, 79, 81);
+
+        for (String triaje : triajes) {
+            int horasSla = switch (triaje) {
+                case "ALTO" -> 12;
+                case "MEDIO" -> 24;
+                default -> 48;
+            };
+            for (int porcentaje : porcentajesTranscurridos) {
+                String id = crear(tecnico, triaje, "9191919191");
+                mockMvc.perform(post("/alma/atenciones-aph/{id}/derivaciones/psicologia", id)
+                                .header("Authorization", tecnico).contentType(APPLICATION_JSON)
+                                .content("{\"version\":2,\"consentimiento\":" + CONSENTIMIENTO + "}"))
+                        .andExpect(status().isCreated());
+                atenciones.add(id);
+            }
+        }
+
+        entityManager.flush();
+        int indice = 0;
+        for (String triaje : triajes) {
+            int horasSla = switch (triaje) {
+                case "ALTO" -> 12;
+                case "MEDIO" -> 24;
+                default -> 48;
+            };
+            for (int porcentaje : porcentajesTranscurridos) {
+                jdbc.update("""
+                        UPDATE atencionalmaaph
+                        SET fechaderivacion = clock_timestamp() - (? * interval '1 minute')
+                        WHERE codigo = ?
+                        """, horasSla * 60 * porcentaje / 100, atenciones.get(indice++));
+            }
+        }
+        entityManager.clear();
+
+        for (String semaforo : List.of("VERDE", "AMARILLO", "ROJO")) {
+            String respuesta = mockMvc.perform(get("/alma/bandeja/psicologia").header("Authorization", psicologia)
+                            .param("semaforo", semaforo).param("size", "20").param("documento", "9191919191"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+            JsonNode resultado = objectMapper.readTree(respuesta);
+            int cantidadEsperada = "AMARILLO".equals(semaforo) ? 6 : 3;
+            assertEquals(cantidadEsperada, resultado.path("total").asInt(),
+                            "Conteo inesperado para " + semaforo);
+            assertEquals(cantidadEsperada, resultado.path("items").size());
+        }
+
+        jdbc.update("""
+                UPDATE atencionalmaaph
+                SET fechaderivacion = clock_timestamp() - (? * interval '1 minute')
+                WHERE codigo = ?
+                """, 12 * 60 + 5, atenciones.getFirst());
+        entityManager.clear();
+        mockMvc.perform(get("/alma/psicologia/notificaciones").header("Authorization", psicologia))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.novedadesPendientes")
+                        .value(notificacionesAntes.path("novedadesPendientes").asLong() + 12))
+                .andExpect(jsonPath("$.slaVencidos")
+                        .value(notificacionesAntes.path("slaVencidos").asLong() + 1));
     }
 
     @Test

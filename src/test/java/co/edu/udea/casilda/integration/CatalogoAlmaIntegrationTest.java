@@ -9,9 +9,12 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.sql.DataSource;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -27,6 +30,64 @@ class CatalogoAlmaIntegrationTest extends IntegrationTestBase {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Test
+    @Transactional
+    void alineaCatalogosYPermiteMotivosNulosSinBorrarCodigosAnteriores() throws Exception {
+        new ResourceDatabasePopulator(
+                new FileSystemResource("database/insert_catalogos_aph.sql"),
+                new FileSystemResource("database/update_rutas_linea_123_alma.sql")).execute(dataSource);
+        jdbcTemplate.execute("ALTER TABLE derivacioninternaalma ALTER COLUMN motivo SET NOT NULL");
+        jdbcTemplate.execute("ALTER TABLE rutaexternaalma ALTER COLUMN motivo SET NOT NULL");
+        String migracion = Files.readString(Path.of("database/update_contrato_front_linea_alma.sql"))
+                .replace("\nBEGIN;\n", "\n").replace("\nCOMMIT;", "\n");
+        jdbcTemplate.execute(migracion);
+        jdbcTemplate.execute(migracion);
+        entityManager.clear();
+
+        assertEquals(2, jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema=current_schema() AND column_name='motivo' AND is_nullable='YES'
+                  AND table_name IN ('derivacioninternaalma','rutaexternaalma')
+                """, Integer.class));
+        assertEquals(0, jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM catalogoalmaitem WHERE activo AND (
+                    (catalogo='parentescos-solicitante' AND codigo IN
+                     ('COMPANERIA_ACADEMICA','PERSONAL_ADMINISTRATIVO_UDEA','VECINA_VECINO',
+                      'CONOCIDA_OTRO_VINCULO','SIN_VINCULO_PREVIO'))
+                    OR (catalogo='destinos-internos' AND codigo='NO_ACEPTA_NO_DECIDE')
+                    OR (catalogo='rutas-externas' AND codigo IN
+                     ('NO_ACEPTA_NO_DECIDE','DUPLA_PSICOJURIDICA_SECRETARIA_MUJERES_MEDELLIN',
+                      'GERENCIA_DIVERSIDADES_MEDELLIN','LINEA_122_FISCALIA','LINEA_155_NACIONAL','LINEA_123')))
+                """, Integer.class));
+        String auth = bearer("user@udea.edu.co");
+        for (String[] catalogo : new String[][]{
+                {"destinos-internos-aph", "3", "BIENESTAR_FACULTAD"},
+                {"identidades-genero", "7", "MUJER_CIS"},
+                {"vinculos-udea", "18", "ESTUDIANTE_PREGRADO"}}) {
+            mockMvc.perform(get("/alma/catalogos/" + catalogo[0]).header("Authorization", auth))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(Integer.parseInt(catalogo[1]))))
+                    .andExpect(jsonPath("$[*].codigo", hasItem(catalogo[2])));
+        }
+        mockMvc.perform(get("/alma/catalogos/destinos-internos").header("Authorization", auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.activo == true)].codigo", containsInAnyOrder(
+                        "EA", "SPYB", "UAD", "PSICOORIENTACION_GENERO", "MASCULINIDADES",
+                        "SIN_DECISION", "NO_APLICA")));
+        mockMvc.perform(get("/alma/catalogos/rutas-externas").header("Authorization", auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.activo == true)].codigo", containsInAnyOrder(
+                        "CODIGO_FUCSIA", "COMISARIA_FAMILIA", "DEFENSORIA_PUEBLO", "DUPLA_PSICOJURIDICA",
+                        "FISCALIA", "GERENCIA_DIVERSIDADES", "INSPECCION_POLICIA", "LINEA_123_AGENCIA_MUJER",
+                        "LINEA_123_MUJER_ANTIOQUIA", "LINEA_122", "LINEA_155", "MODULO_DIVERSO_123",
+                        "PROCURADURIA", "RUTA_SALUD", "OTRA", "SIN_DECISION")));
+        mockMvc.perform(get("/alma/catalogos/parentescos-solicitante").header("Authorization", auth))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.activo == true)].codigo", containsInAnyOrder(
+                        "MADRE_PADRE", "HIJA_HIJO", "HERMANA_HERMANO", "OTRO_FAMILIAR", "PAREJA",
+                        "EXPAREJA", "AMISTAD", "COMPANERIA_ESTUDIO", "COMPANERIA_TRABAJO", "DOCENTE",
+                        "PERSONAL_ADMINISTRATIVO", "VECINDAD", "CONOCIDA", "SIN_VINCULO", "OTRO", "NO_INFORMA")));
+    }
 
     @Test
     @Transactional
@@ -76,6 +137,26 @@ class CatalogoAlmaIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(get("/alma/catalogos/estratos").header("Authorization", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(6)))
                 .andExpect(jsonPath("$[?(@.codigo == '1')].activo", hasItem(true)));
+    }
+
+    @Test
+    @Transactional
+    void actualizaRutasLinea123DeFormaIdempotente() throws Exception {
+        ResourceDatabasePopulator actualizacion = new ResourceDatabasePopulator(
+                new FileSystemResource("database/update_rutas_linea_123_alma.sql"));
+        actualizacion.execute(dataSource);
+        actualizacion.execute(dataSource);
+
+        assertEquals(3, jdbcTemplate.queryForObject("""
+                SELECT count(*) FROM catalogoalmaitem WHERE catalogo='rutas-externas'
+                  AND codigo IN ('LINEA_123_AGENCIA_MUJER','LINEA_123_MUJER_ANTIOQUIA','MODULO_DIVERSO_123')
+                  AND activo
+                """, Integer.class));
+        mockMvc.perform(get("/alma/catalogos/rutas-externas").header("Authorization", bearer("user@udea.edu.co")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].codigo", hasItem("LINEA_123_AGENCIA_MUJER")))
+                .andExpect(jsonPath("$[*].codigo", hasItem("LINEA_123_MUJER_ANTIOQUIA")))
+                .andExpect(jsonPath("$[*].codigo", hasItem("MODULO_DIVERSO_123")));
     }
 
     @Test
