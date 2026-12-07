@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 
 @Entity
 @Table(name = "archivoconsentimiento")
@@ -29,5 +30,6 @@ public class ArchivoConsentimiento extends Auditable {
     private String nombre;
 
     @Column(name = "tipo", nullable = false, length = 20)
+    @ColumnDefault("'INICIAL'")
     private String tipo = "INICIAL";
 }
