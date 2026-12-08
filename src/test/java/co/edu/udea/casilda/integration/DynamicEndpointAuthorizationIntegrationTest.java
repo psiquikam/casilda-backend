@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -34,6 +35,32 @@ class DynamicEndpointAuthorizationIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/solicitudes/acompanamiento/999999/ultima-cita"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @Transactional
+    void consultasDeAtencionUsanPermisosDinamicosEspecificos() throws Exception {
+        jdbcTemplate.update("""
+                DELETE FROM endpointrole
+                WHERE idendpoint IN (
+                    SELECT id FROM endpoint WHERE path = '/atenciones/**' AND http_method = 'GET'
+                )
+                """);
+
+        for (String path : List.of(
+                "/atenciones/1/compromisos",
+                "/atenciones/1/detalle-pestanas",
+                "/atenciones/1/consentimiento-acuerdos"
+        )) {
+            int authorizedStatus = mockMvc.perform(get(path)
+                            .header("Authorization", bearer("profesional@udea.edu.co")))
+                    .andReturn().getResponse().getStatus();
+            assertNotEquals(403, authorizedStatus, path);
+
+            mockMvc.perform(get(path).header("Authorization", bearer("user@udea.edu.co")))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(get(path)).andExpect(status().isForbidden());
+        }
     }
 
     static Stream<Arguments> allowedEndpointGroups() {

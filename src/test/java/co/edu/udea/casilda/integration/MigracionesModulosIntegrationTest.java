@@ -61,15 +61,38 @@ class MigracionesModulosIntegrationTest {
                 new FileSystemResource("database/update_acceso_solicitud_contacto.sql"));
         ResourceDatabasePopulator aph =
                 new ResourceDatabasePopulator(new FileSystemResource("database/migration_alma_aph.sql"));
+        ResourceDatabasePopulator permisosAtenciones = new ResourceDatabasePopulator(
+                new FileSystemResource("database/update_permisos_atenciones_compromisos.sql"));
 
         List<Map<String, Object>> rolesAlma = null;
         List<Map<String, Object>> endpointsAlma = null;
         List<Map<String, Object>> permisosAlma = null;
+        jdbc.update("""
+                DELETE FROM endpointrole
+                WHERE idendpoint IN (
+                    SELECT id FROM endpoint
+                    WHERE path IN (
+                        '/atenciones/{idAtencion}/compromisos',
+                        '/atenciones/{idAtencion}/detalle-pestanas',
+                        '/atenciones/{idAtencion}/consentimiento-acuerdos'
+                    )
+                )
+                """);
+        jdbc.update("""
+                DELETE FROM endpoint
+                WHERE path IN (
+                    '/atenciones/{idAtencion}/compromisos',
+                    '/atenciones/{idAtencion}/detalle-pestanas',
+                    '/atenciones/{idAtencion}/consentimiento-acuerdos'
+                )
+                """);
+
         for (int i = 0; i < 2; i++) {
             uad.execute(dataSource);
             jdbc.execute(Files.readString(Path.of("database/update_schema_atencion_cita.sql")));
             equipo.execute(dataSource);
             aph.execute(dataSource);
+            permisosAtenciones.execute(dataSource);
 
             assertEquals(1, contar("SELECT COUNT(*) FROM rol WHERE codigo = 'TECNICO_APH' AND activo"));
             assertEquals(1, contar("SELECT COUNT(*) FROM rol WHERE codigo = 'ALMA_COORDINACION' AND activo"));
@@ -100,6 +123,19 @@ class MigracionesModulosIntegrationTest {
                 assertEquals(rolesAlma, rolesActuales);
                 assertEquals(endpointsAlma, endpointsActuales);
                 assertEquals(permisosAlma, permisosActuales);
+            }
+        }
+
+        for (String path : List.of(
+                "/atenciones/{idAtencion}/compromisos",
+                "/atenciones/{idAtencion}/detalle-pestanas",
+                "/atenciones/{idAtencion}/consentimiento-acuerdos"
+        )) {
+            assertEquals(1, jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM endpoint WHERE path = ? AND http_method = 'GET' AND activo AND NOT publico",
+                    Integer.class, path));
+            for (String rol : List.of("ADMIN", "COORDINADOR", "PROFESIONAL", "REVISOR")) {
+                assertEquals(1, permisos(path, "GET", rol));
             }
         }
 
