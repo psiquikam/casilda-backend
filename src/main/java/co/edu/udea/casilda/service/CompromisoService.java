@@ -4,6 +4,8 @@ import co.edu.udea.casilda.dto.request.CompromisoPersonaAtendidaRequest;
 import co.edu.udea.casilda.dto.request.CompromisoProfesionalRequest;
 import co.edu.udea.casilda.dto.response.CompromisoPersonaAtendidaResponse;
 import co.edu.udea.casilda.dto.response.CompromisoProfesionalResponse;
+import co.edu.udea.casilda.dto.request.CompromisoNarrativoRequest;
+import co.edu.udea.casilda.dto.response.CompromisoNarrativoResponse;
 import co.edu.udea.casilda.exception.ResourceNotFoundException;
 import co.edu.udea.casilda.model.entity.*;
 import co.edu.udea.casilda.repository.*;
@@ -28,6 +30,58 @@ public class CompromisoService {
     private final AtencionRepository atencionRepository;
     private final TipoCompromisoRepository tipoCompromisoRepository;
     private final GrupoAtencionRepository grupoAtencionRepository;
+    private final GrupoProfesionalRepository grupoProfesionalRepository;
+    private final CompromisoNarrativoRepository compromisoNarrativoRepository;
+
+    @Transactional(readOnly = true)
+    public List<CompromisoNarrativoResponse> listarNarrativos(Long idAtencion) {
+        if (!atencionRepository.existsById(idAtencion)) {
+            throw new ResourceNotFoundException("Atención no encontrada con ID: " + idAtencion);
+        }
+        List<CompromisoNarrativoResponse> resultado = new java.util.ArrayList<>();
+        listarCompromisoPersonaPorAtencion(idAtencion).forEach(c ->
+                resultado.add(new CompromisoNarrativoResponse(null, "PERSONA", c.getNombreTipoCompromiso(),
+                        c.getFechacompromiso(), null, null)));
+        listarCompromisoProfesionalPorAtencion(idAtencion).forEach(c ->
+                resultado.add(new CompromisoNarrativoResponse(null, "PROFESIONAL", c.getNombreTipoCompromiso(),
+                        c.getFechacompromiso(), c.getIdgrupoprofesional(), c.getNombreGrupoProfesional())));
+        compromisoNarrativoRepository.findByIdAtencionOrderByFechaCompromisoAsc(idAtencion).forEach(c -> {
+            String grupo = c.getIdGrupoProfesional() == null ? null
+                    : grupoProfesionalRepository.findById(c.getIdGrupoProfesional())
+                            .map(GrupoProfesional::getNombre).orElse(null);
+            resultado.add(new CompromisoNarrativoResponse(c.getId(), c.getResponsable(), c.getDescripcion(),
+                    c.getFechaCompromiso(), c.getIdGrupoProfesional(), grupo));
+        });
+        return resultado;
+    }
+
+    @Transactional
+    public void guardarNarrativos(Long idAtencion, List<CompromisoNarrativoRequest> compromisos) {
+        for (CompromisoNarrativoRequest req : compromisos) {
+            if (req.getId() == null || req.getFechaCompromiso() == null
+                    || req.getDescripcion() == null || req.getDescripcion().isBlank()
+                    || !("PERSONA".equals(req.getResponsable()) || "PROFESIONAL".equals(req.getResponsable()))
+                    || ("PERSONA".equals(req.getResponsable()) && req.getIdGrupoProfesional() != null)
+                    || ("PROFESIONAL".equals(req.getResponsable()) && req.getIdGrupoProfesional() == null)) {
+                throw new IllegalArgumentException("El compromiso narrativo no contiene datos válidos.");
+            }
+            if (req.getIdGrupoProfesional() != null && !grupoProfesionalRepository.existsById(req.getIdGrupoProfesional())) {
+                throw new ResourceNotFoundException("Grupo profesional no encontrado.");
+            }
+            CompromisoNarrativo compromiso = compromisoNarrativoRepository.findById(req.getId())
+                    .orElseGet(CompromisoNarrativo::new);
+            if (compromiso.getIdAtencion() != null && !compromiso.getIdAtencion().equals(idAtencion)) {
+                throw new IllegalArgumentException("El compromiso pertenece a otra atención.");
+            }
+            compromiso.setId(req.getId());
+            compromiso.setIdAtencion(idAtencion);
+            compromiso.setResponsable(req.getResponsable());
+            compromiso.setDescripcion(req.getDescripcion().trim());
+            compromiso.setFechaCompromiso(req.getFechaCompromiso());
+            compromiso.setIdGrupoProfesional(req.getIdGrupoProfesional());
+            compromisoNarrativoRepository.save(compromiso);
+        }
+    }
 
     // ─── Compromisos Persona Atendida ─────────────────────────────────────────
 

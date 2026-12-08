@@ -45,6 +45,9 @@ INSERT INTO endpoint (path, http_method, activo, publico) VALUES
     ('/solicitudes/**', 'DELETE', true, false),
     ('/atenciones/**', 'GET', true, false),
     ('/atenciones/**', 'POST', true, false),
+    ('/atenciones/{idAtencion}/compromisos', 'GET', true, false),
+    ('/atenciones/{idAtencion}/detalle-pestanas', 'GET', true, false),
+    ('/atenciones/{idAtencion}/consentimiento-acuerdos', 'GET', true, false),
     ('/citas/**', 'GET', true, false),
     ('/citas/**', 'PUT', true, false),
     ('/citas/caso/{casoId}/seguimientos', 'POST', true, false),
@@ -216,6 +219,18 @@ FROM endpoint e
 JOIN rol r ON r.codigo IN ('ADMIN', 'COORDINADOR', 'PROFESIONAL', 'REVISOR')
 WHERE e.path IN ('/casos/**', '/atenciones/**', '/citas/**', '/compromisos/**', '/linea-alma/**')
   AND e.http_method IN ('GET', 'POST', 'PUT', 'DELETE')
+ON CONFLICT (idendpoint, idrol) DO NOTHING;
+
+INSERT INTO endpointrole (idendpoint, idrol)
+SELECT e.id, r.id
+FROM endpoint e
+JOIN rol r ON r.codigo IN ('ADMIN', 'COORDINADOR', 'PROFESIONAL', 'REVISOR')
+WHERE e.path IN (
+    '/atenciones/{idAtencion}/compromisos',
+    '/atenciones/{idAtencion}/detalle-pestanas',
+    '/atenciones/{idAtencion}/consentimiento-acuerdos'
+)
+  AND e.http_method = 'GET'
 ON CONFLICT (idendpoint, idrol) DO NOTHING;
 
 INSERT INTO endpointrole (idendpoint, idrol)

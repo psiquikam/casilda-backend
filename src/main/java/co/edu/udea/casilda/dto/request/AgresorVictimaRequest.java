@@ -8,6 +8,7 @@ import lombok.Data;
 @Data
 public class AgresorVictimaRequest {
 
+    private Long id;
     private String primerNombre;
 
     private String segundoNombre;
@@ -17,6 +18,8 @@ public class AgresorVictimaRequest {
     private String segundoApellido;
 
     private Integer idVinculoUniversidad;
+    private String cualVinculoUniversidad;
 
     private Integer idVinculoVictima;
+    private String cualVinculoVictima;
 }

@@ -65,7 +65,10 @@ INSERT INTO endpoint (id, path, http_method, activo, publico) VALUES
     (49, '/maestros/vinculos-agresor-victima', 'GET', true, true),
     (50, '/solicitudes/acompanamiento/{id}/contacto', 'POST', true, false),
     (51, '/citas/caso/{casoId}/seguimientos', 'POST', true, false),
-    (52, '/solicitudes/acompanamiento/{id}/ultima-cita', 'GET', true, false)
+    (52, '/solicitudes/acompanamiento/{id}/ultima-cita', 'GET', true, false),
+    (53, '/atenciones/{idAtencion}/compromisos', 'GET', true, false),
+    (54, '/atenciones/{idAtencion}/detalle-pestanas', 'GET', true, false),
+    (55, '/atenciones/{idAtencion}/consentimiento-acuerdos', 'GET', true, false)
 ON CONFLICT (id) DO UPDATE SET path = EXCLUDED.path, http_method = EXCLUDED.http_method,
     activo = true, publico = EXCLUDED.publico;
 
@@ -79,6 +82,12 @@ ON CONFLICT (idendpoint, idrol) DO NOTHING;
 INSERT INTO endpointrole (idendpoint, idrol)
 SELECT e.id, r.id FROM endpoint e JOIN rol r ON r.codigo IN ('ADMIN','COORDINADOR','PROFESIONAL','REVISOR')
 WHERE e.id IN (8, 9, 14, 15, 16, 17, 18, 19, 20, 21, 22)
+ON CONFLICT (idendpoint, idrol) DO NOTHING;
+
+INSERT INTO endpointrole (idendpoint, idrol)
+SELECT e.id, r.id FROM endpoint e JOIN rol r
+    ON r.codigo IN ('ADMIN','COORDINADOR','PROFESIONAL','REVISOR')
+WHERE e.id IN (53, 54, 55)
 ON CONFLICT (idendpoint, idrol) DO NOTHING;
 
 -- Solicitudes: GET para todo el equipo de atención; USUARIO solo GET y crear (POST /solicitudes/acompanamiento).

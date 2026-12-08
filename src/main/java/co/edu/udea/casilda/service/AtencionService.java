@@ -53,12 +53,14 @@ public class AtencionService {
     private final FormaOcurrenciaRepository formaOcurrenciaRepository;
     private final RutaAtencionRepository rutaAtencionRepository;
     private final RemisionAtencionRepository remisionAtencionRepository;
+    private final TipoRemisionRepository tipoRemisionRepository;
     private final MedidaProteccionRepository medidaProteccionRepository;
     private final TipoMedidaRepository tipoMedidaRepository;
     private final SubTipoMedidaRepository subTipoMedidaRepository;
     private final ResponsableMedidaProteccionRepository responsableMedidaProteccionRepository;
     private final ArchivoSeguimientoAtencionRepository archivoSeguimientoAtencionRepository;
     private final ApreciacionAtencionRepository apreciacionAtencionRepository;
+    private final ApreciacionAdicionalAtencionRepository apreciacionAdicionalAtencionRepository;
     private final TipoApreciacionRepository tipoApreciacionRepository;
     private final CompromisoPersonaAtendidaRepository compromisoPersonaAtendidaRepository;
     private final CompromisoProfesionalRepository compromisoProfesionalRepository;
@@ -216,29 +218,38 @@ public class AtencionService {
         atencion.setFechaActualizacion(LocalDateTime.now());
         atencionRepository.save(atencion);
 
-        // Delete existing ones
         List<ApreciacionAtencion> existentes = apreciacionAtencionRepository.findByIdIdAtencion(atencion.getId());
-        apreciacionAtencionRepository.deleteAll(existentes);
-
-        // Save new ones
+        var porTipo = new java.util.HashMap<Integer, ApreciacionAtencion>();
+        existentes.forEach(a -> porTipo.put(a.getId().getIdTipoApreciacion(), a));
+        var tiposGuardados = new java.util.HashSet<Integer>();
+        apreciacionAdicionalAtencionRepository.deleteByIdAtencion(atencion.getId());
         if (request.getApreciaciones() != null) {
             for (PestanaApreciacionesRequest.ApreciacionRequest r : request.getApreciaciones()) {
-                if (r.getIdTipoApreciacion() != null) {
-                    TipoApreciacion tipo = tipoApreciacionRepository.findById(r.getIdTipoApreciacion())
-                            .orElseThrow(() -> new ResourceNotFoundException(
-                                    "Tipo de apreciación no encontrado con ID: " + r.getIdTipoApreciacion()));
-
+                if (r.getIdTipoApreciacion() == null) {
+                    throw new IllegalArgumentException("La apreciación debe indicar su tipo.");
+                }
+                TipoApreciacion tipo = tipoApreciacionRepository.findById(r.getIdTipoApreciacion())
+                        .orElseThrow(() -> new ResourceNotFoundException(
+                                "Tipo de apreciación no encontrado con ID: " + r.getIdTipoApreciacion()));
+                String descripcion = r.getDescripcion() != null ? r.getDescripcion() : "";
+                if (tiposGuardados.add(r.getIdTipoApreciacion())) {
                     ApreciacionAtencionId id = new ApreciacionAtencionId(atencion.getId(), r.getIdTipoApreciacion());
-                    ApreciacionAtencion aa = ApreciacionAtencion.builder()
-                            .id(id)
-                            .atencion(atencion)
-                            .tipoApreciacion(tipo)
-                            .descripcion(r.getDescripcion() != null ? r.getDescripcion() : "")
-                            .build();
+                    ApreciacionAtencion aa = porTipo.remove(r.getIdTipoApreciacion());
+                    if (aa == null) {
+                        aa = ApreciacionAtencion.builder().id(id).atencion(atencion).tipoApreciacion(tipo).build();
+                    }
+                    aa.setDescripcion(descripcion);
                     apreciacionAtencionRepository.save(aa);
+                } else {
+                    ApreciacionAdicionalAtencion adicional = new ApreciacionAdicionalAtencion();
+                    adicional.setIdAtencion(atencion.getId());
+                    adicional.setIdTipoApreciacion(r.getIdTipoApreciacion());
+                    adicional.setDescripcion(descripcion);
+                    apreciacionAdicionalAtencionRepository.save(adicional);
                 }
             }
         }
+        apreciacionAtencionRepository.deleteAll(porTipo.values());
     }
 
     /**
@@ -254,9 +265,33 @@ public class AtencionService {
         atencion.setUsuarioActualizacion(usuario);
         atencion.setFechaActualizacion(LocalDateTime.now());
 
+        if (request.getArchivoConsentimientoContenido() != null) {
+            byte[] contenido;
+            try {
+                contenido = java.util.Base64.getDecoder().decode(request.getArchivoConsentimientoContenido());
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalArgumentException("El consentimiento de acuerdos no es válido.", ex);
+            }
+            if (contenido.length == 0 || contenido.length > 10 * 1024 * 1024
+                    || !"application/pdf".equals(request.getArchivoConsentimientoTipo())
+                    || request.getArchivoConsentimientoNombre() == null
+                    || request.getArchivoConsentimientoNombre().isBlank()
+                    || request.getArchivoConsentimientoNombre().length() > 500) {
+                throw new IllegalArgumentException("Cargue un consentimiento PDF de hasta 10 MB con nombre válido.");
+            }
+            ArchivoConsentimiento archivo = new ArchivoConsentimiento();
+            archivo.setAtencion(atencion);
+            archivo.setTipo("ACUERDOS");
+            archivo.setNombre(request.getArchivoConsentimientoNombre());
+            archivo.setTipoContenido(request.getArchivoConsentimientoTipo());
+            archivo.setContenido(contenido);
+            archivoConsentimientoRepository.save(archivo);
+        }
+
         if (request.getLogroAcuerdo() != null) {
             atencion.setLogroAcuerdo(request.getLogroAcuerdo());
         }
+
         atencionRepository.save(atencion);
 
         // Guardar Activación de rutas
@@ -285,6 +320,41 @@ public class AtencionService {
                 }
             }
         }
+    }
+
+    @Transactional(readOnly = true)
+    public ArchivoConsentimiento obtenerConsentimientoAcuerdos(Long idAtencion) {
+        obtenerAtencionRequerida(idAtencion);
+        return archivoConsentimientoRepository.findFirstByAtencionIdAndTipoOrderByIdDesc(idAtencion, "ACUERDOS")
+                .orElseThrow(() -> new ResourceNotFoundException("No hay consentimiento de acuerdos para esta atención."));
+    }
+
+    @Transactional(readOnly = true)
+    public List<co.edu.udea.casilda.dto.response.CompromisoNarrativoResponse> listarCompromisos(Long idAtencion) {
+        return compromisoService.listarNarrativos(idAtencion);
+    }
+
+    @Transactional(readOnly = true)
+    public co.edu.udea.casilda.dto.response.DetallePestanasAtencionResponse obtenerDetallePestanas(Long idAtencion) {
+        var atencion = obtenerAtencionRequerida(idAtencion);
+        var principales = apreciacionAtencionRepository.findByIdIdAtencion(idAtencion).stream()
+                .map(a -> new co.edu.udea.casilda.dto.response.DetallePestanasAtencionResponse.Apreciacion(
+                        a.getId().getIdTipoApreciacion(), a.getDescripcion())).toList();
+        var apreciaciones = new java.util.ArrayList<>(principales);
+        apreciacionAdicionalAtencionRepository.findByIdAtencionOrderByIdAsc(idAtencion).forEach(a ->
+                apreciaciones.add(new co.edu.udea.casilda.dto.response.DetallePestanasAtencionResponse.Apreciacion(
+                        a.getIdTipoApreciacion(), a.getDescripcion())));
+        var rutas = rutaAtencionRepository.findByIdAtencion(idAtencion).stream()
+                .map(r -> new co.edu.udea.casilda.dto.response.DetallePestanasAtencionResponse.Ruta(
+                        r.getIdTipoRutaActivacion(), r.getIdRutaActivacion(), r.getCual())).toList();
+        var remisiones = remisionAtencionRepository.findByIdAtencion(idAtencion).stream()
+                .map(r -> new co.edu.udea.casilda.dto.response.DetallePestanasAtencionResponse.Remision(
+                        r.getIdTipoRemision(), tipoRemisionRepository.findById(r.getIdTipoRemision())
+                                .map(TipoRemision::getNombre)
+                                .orElseThrow(() -> new ResourceNotFoundException("Tipo de remisión no encontrado.")),
+                        r.getCual(), r.getFecha())).toList();
+        return new co.edu.udea.casilda.dto.response.DetallePestanasAtencionResponse(
+                atencion.isLogroAcuerdo(), apreciaciones, rutas, remisiones);
     }
 
     /**
@@ -342,6 +412,11 @@ public class AtencionService {
         log.info("Pestaña 9: Creando compromisos para atención ID: {}", request.getIdAtencion());
 
         Atencion atencion = obtenerAtencionRequerida(request.getIdAtencion());
+
+        if (request.getNarrativos() != null) {
+            compromisoService.guardarNarrativos(atencion.getId(), request.getNarrativos());
+            return mapToResponse(atencion);
+        }
 
         // Limpiar compromisos de persona
         List<CompromisoPersonaAtendida> existentesPersona = compromisoPersonaAtendidaRepository
@@ -539,6 +614,9 @@ public class AtencionService {
     private AtencionResponse mapToResponse(Atencion atencion) {
         return AtencionResponse.builder()
                 .id(atencion.getId())
+                .casoId(atencion.getCaso() != null ? atencion.getCaso().getId() : null)
+                .tipoServicio(atencion.getTipoServicio() != null ? atencion.getTipoServicio().getNombre() : null)
+                .lugarEntrevistaId(atencion.getLugarEntrevista() != null ? atencion.getLugarEntrevista().getId() : null)
                 .build();
     }
 

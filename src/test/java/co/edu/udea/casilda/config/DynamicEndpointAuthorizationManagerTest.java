@@ -6,6 +6,8 @@ import co.edu.udea.casilda.model.entity.Rol;
 import co.edu.udea.casilda.repository.EndpointRepository;
 import co.edu.udea.casilda.repository.EndpointRoleRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -19,6 +21,37 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class DynamicEndpointAuthorizationManagerTest {
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "/atenciones/7/compromisos",
+            "/atenciones/7/detalle-pestanas",
+            "/atenciones/7/consentimiento-acuerdos"
+    })
+    void nuevasConsultasDeAtencionUsanRolesDeBaseDeDatos(String path) {
+        EndpointRepository endpoints = mock(EndpointRepository.class);
+        EndpointRoleRepository roles = mock(EndpointRoleRepository.class);
+        Endpoint endpoint = new Endpoint();
+        endpoint.setId(1L);
+        endpoint.setPath("/atenciones/**");
+        endpoint.setHttpMethod("GET");
+        EndpointRole permiso = new EndpointRole();
+        permiso.setRol(new Rol(1, "PROFESIONAL"));
+        when(endpoints.findByActivoTrue()).thenReturn(List.of(endpoint));
+        when(roles.findByEndpointId(1L)).thenReturn(List.of(permiso));
+        var manager = new DynamicEndpointAuthorizationManager(endpoints, roles);
+        var contexto = new RequestAuthorizationContext(new MockHttpServletRequest("GET", path));
+        var profesional = new UsernamePasswordAuthenticationToken("profesional", "x",
+                List.of(new SimpleGrantedAuthority("ROLE_PROFESIONAL")));
+        var usuario = new UsernamePasswordAuthenticationToken("usuario", "x",
+                List.of(new SimpleGrantedAuthority("ROLE_USUARIO")));
+
+        assertTrue(manager.check(() -> profesional, contexto).isGranted());
+        assertFalse(manager.check(() -> usuario, contexto).isGranted());
+        assertFalse(manager.check(() -> null, contexto).isGranted());
+        when(roles.findByEndpointId(1L)).thenReturn(List.of());
+        assertFalse(manager.check(() -> profesional, contexto).isGranted());
+    }
+
     @Test
     void ultimaCitaUsaPermisosDinamicosDeLaRutaSolicitada() {
         EndpointRepository endpoints = mock(EndpointRepository.class);

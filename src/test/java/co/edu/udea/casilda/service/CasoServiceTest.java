@@ -4,6 +4,8 @@ import co.edu.udea.casilda.dto.response.CasoListResponse;
 import co.edu.udea.casilda.dto.request.DiscapacidadPersonaRequest;
 import co.edu.udea.casilda.dto.request.PestanaDatosPersonaRequest;
 import co.edu.udea.casilda.dto.request.PestanaDocumentacionRequest;
+import co.edu.udea.casilda.dto.request.PestanaPresuntoAgresorRequest;
+import co.edu.udea.casilda.dto.request.AgresorVictimaRequest;
 import co.edu.udea.casilda.exception.ResourceNotFoundException;
 import co.edu.udea.casilda.model.entity.Caso;
 import co.edu.udea.casilda.model.entity.ActividadMisional;
@@ -14,12 +16,14 @@ import co.edu.udea.casilda.model.entity.Remision;
 import co.edu.udea.casilda.model.entity.SolicitudAtencion;
 import co.edu.udea.casilda.model.entity.SubTipoDiscapacidad;
 import co.edu.udea.casilda.model.entity.Usuario;
+import co.edu.udea.casilda.model.entity.PresuntoAgresor;
 import co.edu.udea.casilda.repository.AtencionRepository;
 import co.edu.udea.casilda.repository.ActividadMisionalRepository;
 import co.edu.udea.casilda.repository.CasoRepository;
 import co.edu.udea.casilda.repository.PersonaRepository;
 import co.edu.udea.casilda.repository.SubTipoDiscapacidadRepository;
 import co.edu.udea.casilda.repository.UsuarioRepository;
+import co.edu.udea.casilda.repository.PresuntoAgresorRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -65,6 +69,8 @@ class CasoServiceTest {
 
     @Mock
     private ActividadMisionalRepository actividadMisionalRepository;
+    @Mock
+    private PresuntoAgresorRepository presuntoAgresorRepository;
 
     @InjectMocks
     private CasoService casoService;
@@ -116,6 +122,38 @@ class CasoServiceTest {
         assertEquals("Otro", resultado.getAmbitoOcurrencia());
         assertEquals("Comunidad", resultado.getAmbitoOcurrenciaOtro());
         assertThrows(IllegalArgumentException.class, () -> casoService.actualizarAmbitoOcurrencia(caso, "Inexistente", null));
+    }
+
+    @Test
+    void conservaDatosDeSolicitudAlActualizarPresuntoAgresor() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("profesional", "test", List.of()));
+        when(usuarioRepository.findByEmail("profesional")).thenReturn(Optional.of(new Usuario()));
+        Caso caso = new Caso();
+        caso.setId(14L);
+        when(casoRepository.findById(14L)).thenReturn(Optional.of(caso));
+        PresuntoAgresor existente = new PresuntoAgresor();
+        existente.setId(5L);
+        existente.setSolicitudAtencion(new SolicitudAtencion());
+        existente.setCorreo("contacto@example.invalid");
+        when(presuntoAgresorRepository.findByCasoId(14L)).thenReturn(List.of(existente));
+
+        AgresorVictimaRequest agresor = new AgresorVictimaRequest();
+        agresor.setId(5L);
+        agresor.setPrimerNombre("Ejemplo");
+        agresor.setCualVinculoVictima("Otro vínculo");
+        PestanaPresuntoAgresorRequest request = new PestanaPresuntoAgresorRequest();
+        request.setIdCaso(14L);
+        request.setAgresores(List.of(agresor));
+        casoService.registrarPestanaPresuntoAgresor(request);
+        assertEquals("contacto@example.invalid", existente.getCorreo());
+        assertEquals("Otro vínculo", existente.getOtroVinculoAgresorVictima());
+        assertEquals(5L, casoService.obtenerCasoPorId(14L).getAgresores().get(0).id());
+        verify(presuntoAgresorRepository, never()).delete(any());
+
+        request.setAgresores(List.of());
+        assertThrows(IllegalArgumentException.class, () -> casoService.registrarPestanaPresuntoAgresor(request));
+        verify(presuntoAgresorRepository, never()).delete(any());
     }
 
     @Test

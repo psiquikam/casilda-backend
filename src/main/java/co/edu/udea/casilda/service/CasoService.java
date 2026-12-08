@@ -546,35 +546,59 @@ public class CasoService {
      * Crea o actualiza los datos del agresor/víctima asociados al caso.
      */
     private void guardarPresuntosAgresores(Caso caso, List<AgresorVictimaRequest> requestList) {
-        presuntoAgresorRepository.deleteByCasoId(caso.getId());
-
-        if (requestList == null || requestList.isEmpty()) {
-            return;
+        List<PresuntoAgresor> existentes = presuntoAgresorRepository.findByCasoId(caso.getId());
+        var ids = requestList.stream().map(AgresorVictimaRequest::getId).filter(java.util.Objects::nonNull).toList();
+        if (ids.stream().distinct().count() != ids.size()
+                || ids.stream().anyMatch(id -> existentes.stream().noneMatch(a -> id.equals(a.getId())))) {
+            throw new IllegalArgumentException("La lista contiene presuntos agresores inválidos para este caso.");
+        }
+        if (!existentes.isEmpty() && !requestList.isEmpty() && ids.isEmpty()) {
+            throw new IllegalArgumentException("Actualice el formulario para recuperar los presuntos agresores existentes.");
+        }
+        for (PresuntoAgresor existente : existentes) {
+            if (!ids.contains(existente.getId())) {
+                if (existente.getSolicitudAtencion() != null || existente.getIdentificacion() != null
+                        || existente.getNombre() != null || existente.getCorreo() != null || existente.getRemitirUad() != null) {
+                    throw new IllegalArgumentException("No se puede eliminar un presunto agresor asociado a otros datos de la solicitud.");
+                }
+                presuntoAgresorRepository.delete(existente);
+            }
         }
 
         for (AgresorVictimaRequest request : requestList) {
             boolean isEmpty = (request.getPrimerNombre() == null || request.getPrimerNombre().isBlank())
+                    && (request.getSegundoNombre() == null || request.getSegundoNombre().isBlank())
                     && (request.getPrimerApellido() == null || request.getPrimerApellido().isBlank())
+                    && (request.getSegundoApellido() == null || request.getSegundoApellido().isBlank())
                     && request.getIdVinculoUniversidad() == null
                     && request.getIdVinculoVictima() == null;
-            if (isEmpty) {
+            if (isEmpty && request.getId() == null) {
                 continue;
             }
 
-            PresuntoAgresor presuntoAgresor = new PresuntoAgresor();
+            PresuntoAgresor presuntoAgresor = request.getId() == null ? new PresuntoAgresor()
+                    : existentes.stream().filter(a -> request.getId().equals(a.getId())).findFirst().orElseThrow();
             presuntoAgresor.setCaso(caso);
             presuntoAgresor.setPrimerNombre(request.getPrimerNombre());
             presuntoAgresor.setSegundoNombre(request.getSegundoNombre());
             presuntoAgresor.setPrimerApellido(request.getPrimerApellido());
             presuntoAgresor.setSegundoApellido(request.getSegundoApellido());
+            presuntoAgresor.setOtroVinculoUdeA(request.getCualVinculoUniversidad());
+            presuntoAgresor.setOtroVinculoAgresorVictima(request.getCualVinculoVictima());
 
             if (request.getIdVinculoUniversidad() != null) {
                 presuntoAgresor
-                        .setVinculoUdeA(vinculoUdeARepository.findById(request.getIdVinculoUniversidad()).orElse(null));
+                        .setVinculoUdeA(vinculoUdeARepository.findById(request.getIdVinculoUniversidad())
+                                .orElseThrow(() -> new ResourceNotFoundException("Vínculo con la universidad no encontrado.")));
+            } else {
+                presuntoAgresor.setVinculoUdeA(null);
             }
             if (request.getIdVinculoVictima() != null) {
                 presuntoAgresor.setVinculoAgresorVictima(
-                        vinculoAgresorVictimaRepository.findById(request.getIdVinculoVictima()).orElse(null));
+                        vinculoAgresorVictimaRepository.findById(request.getIdVinculoVictima())
+                                .orElseThrow(() -> new ResourceNotFoundException("Vínculo con la persona atendida no encontrado.")));
+            } else {
+                presuntoAgresor.setVinculoAgresorVictima(null);
             }
 
             presuntoAgresorRepository.save(presuntoAgresor);
@@ -663,7 +687,16 @@ public class CasoService {
     public CasoListResponse obtenerCasoPorId(Long id) {
         Caso caso = casoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Caso no encontrado con ID: " + id));
-        return mapToListResponse(caso);
+        CasoListResponse respuesta = mapToListResponse(caso);
+        respuesta.setAgresores(presuntoAgresorRepository.findByCasoId(id).stream()
+                .map(a -> new co.edu.udea.casilda.dto.response.PresuntoAgresorCasoResponse(
+                        a.getId(), a.getPrimerNombre(), a.getSegundoNombre(), a.getPrimerApellido(), a.getSegundoApellido(),
+                        a.getVinculoUdeA() == null ? null : a.getVinculoUdeA().getId(),
+                        a.getVinculoUdeA() == null ? null : a.getVinculoUdeA().getNombre(), a.getOtroVinculoUdeA(),
+                        a.getVinculoAgresorVictima() == null ? null : a.getVinculoAgresorVictima().getId(),
+                        a.getVinculoAgresorVictima() == null ? null : a.getVinculoAgresorVictima().getNombre(),
+                        a.getOtroVinculoAgresorVictima())).toList());
+        return respuesta;
     }
 
     private CasoListResponse mapToListResponse(Caso caso) {
