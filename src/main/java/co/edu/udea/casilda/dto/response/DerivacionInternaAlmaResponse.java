@@ -7,7 +7,7 @@ import java.util.List;
 
 public record DerivacionInternaAlmaResponse(String idDerivacion, String tipoContexto, String idContexto,
         String destino, String motivo, String estado, Integer version, Instant fechaEnvio, Instant fechaRegistro,
-        boolean peligroInminente, JsonNode consentimiento, String resultado,
+        boolean peligroInminente, JsonNode consentimiento, String resultado, Instant fechaCierre, Long cerradoPor,
         List<SeguimientoRemisionAlmaResponse> seguimientos) {
     public static DerivacionInternaAlmaResponse desde(DerivacionInternaAlma derivacion) {
         boolean atencion = derivacion.getAtencion() != null;
@@ -18,6 +18,8 @@ public record DerivacionInternaAlmaResponse(String idDerivacion, String tipoCont
                 atencion ? "ATENCION_APH" : "CASO", codigo, derivacion.getDestino(), derivacion.getMotivo(),
                 derivacion.getEstado(), derivacion.getVersion(), null, derivacion.getFechaRegistro(),
                 derivacion.isPeligroInminente(), derivacion.getConsentimiento(), derivacion.getResultado(),
+                derivacion.getFechaCierre(),
+                derivacion.getCerradoPor() == null ? null : derivacion.getCerradoPor().getId(),
                 SeguimientoRemisionAlmaResponse.desde(derivacion.getSeguimientos()));
     }
 }

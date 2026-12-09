@@ -31,6 +31,9 @@ public class SeguimientoRemisionAlma extends Auditable {
     @Column(nullable = false, length = 500)
     private String novedad;
 
+    @Column(length = 500)
+    private String observaciones;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "idusuario", nullable = false)
     private Usuario autor;

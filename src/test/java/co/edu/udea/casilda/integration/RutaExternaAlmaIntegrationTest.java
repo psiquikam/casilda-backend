@@ -42,6 +42,9 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
         String migracion = Files.readString(Path.of("database/update_seguimientos_remisiones_alma.sql"))
                 .replace("\nBEGIN;\n", "\n").replace("\nCOMMIT;", "\n");
         jdbc.execute(migracion);
+        String migracionCampos = Files.readString(Path.of("database/update_cierre_observaciones_remisiones_alma.sql"))
+                .replace("\nBEGIN;\n", "\n").replace("\nCOMMIT;", "\n");
+        jdbc.execute(migracionCampos);
         int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='TECNICO_APH'", Integer.class);
         for (int id : new int[]{9601, 9602}) {
             jdbc.update("""
@@ -63,7 +66,8 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", auth).contentType(APPLICATION_JSON)
                         .content(solicitud(atencion, "FISCALIA", consentimiento, false)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString()).path("idRuta").asText();
-        String novedad = "{\"fechaHora\":\"2026-01-02T10:00:00Z\",\"novedad\":\"La entidad respondió\"}";
+        String novedad = "{\"fechaHora\":\"2026-01-02T10:00:00Z\",\"novedad\":\"La entidad respondió\","
+                + "\"observaciones\":\"La persona autorizó el contacto\"}";
         mockMvc.perform(post("/alma/rutas-externas/{id}/seguimientos", id)
                         .header("Authorization", auth).contentType(APPLICATION_JSON)
                         .content(novedad.replace("La entidad respondió", "abc")))
@@ -71,7 +75,8 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(post("/alma/rutas-externas/{id}/seguimientos", id)
                         .header("Authorization", auth).contentType(APPLICATION_JSON).content(novedad))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.estado").value("ACTIVADA"))
-                .andExpect(jsonPath("$.version").value(2)).andExpect(jsonPath("$.seguimientos", hasSize(1)));
+                .andExpect(jsonPath("$.version").value(2)).andExpect(jsonPath("$.seguimientos", hasSize(1)))
+                .andExpect(jsonPath("$.seguimientos[0].observaciones").value("La persona autorizó el contacto"));
         mockMvc.perform(post("/alma/rutas-externas/{id}/seguimientos", id)
                         .header("Authorization", auth).contentType(APPLICATION_JSON)
                         .content(novedad.replace("2026-01-02T10:00:00Z", java.time.Instant.now().plusSeconds(120).toString())))
@@ -88,7 +93,18 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(patch("/alma/rutas-externas/{id}", id).header("Authorization", auth)
                         .contentType(APPLICATION_JSON)
                         .content("{\"version\":3,\"estado\":\"CERRADA\",\"resultado\":\"ATENDIDA\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fechaCierre").isNotEmpty())
+                .andExpect(jsonPath("$.cerradoPor").value(9601));
+        entityManager.flush();
+        entityManager.clear();
+        mockMvc.perform(get("/alma/rutas-externas").header("Authorization", auth)
+                        .param("tipoContexto", "ATENCION_APH").param("idContexto", atencion))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].fechaCierre").isNotEmpty())
+                .andExpect(jsonPath("$[0].cerradoPor").value(9601))
+                .andExpect(jsonPath("$[0].seguimientos[0].observaciones")
+                        .value("La persona autorizó el contacto"));
         mockMvc.perform(post("/alma/rutas-externas/{id}/seguimientos", id)
                         .header("Authorization", auth).contentType(APPLICATION_JSON).content(novedad))
                 .andExpect(status().isUnprocessableEntity());

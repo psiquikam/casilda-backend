@@ -19,12 +19,17 @@ public class ValidacionSeguimientoRemisionAlma {
     private final AtencionAlmaService atencionService;
 
     SeguimientoRemisionAlma crear(JsonNode request, Authentication auth, Instant ahora) {
-        ObjectNode datos = atencionService.comprobarObjeto(request, "", Set.of("novedad", "fechaHora"));
+        ObjectNode datos = atencionService.comprobarObjeto(request, "", Set.of("novedad", "fechaHora", "observaciones"));
         atencionService.validarTipo(datos, "novedad", JsonNode::isTextual, "");
         atencionService.validarTipo(datos, "fechaHora", JsonNode::isTextual, "");
+        atencionService.validarTipo(datos, "observaciones", JsonNode::isTextual, "");
         String novedad = datos.path("novedad").asText(null);
         if (novedad == null || novedad.trim().length() < 5 || novedad.length() > 500) {
             throw atencionService.validacion(Map.of("novedad", "Ingrese una novedad de 5 a 500 caracteres."));
+        }
+        String observaciones = datos.path("observaciones").asText(null);
+        if (observaciones != null && observaciones.length() > 500) {
+            throw atencionService.validacion(Map.of("observaciones", "Ingrese máximo 500 caracteres."));
         }
         Instant fecha;
         try {
@@ -38,6 +43,7 @@ public class ValidacionSeguimientoRemisionAlma {
         SeguimientoRemisionAlma seguimiento = new SeguimientoRemisionAlma();
         seguimiento.setFechaHora(fecha);
         seguimiento.setNovedad(novedad.trim());
+        seguimiento.setObservaciones(observaciones == null || observaciones.isBlank() ? null : observaciones.trim());
         seguimiento.setAutor(atencionService.usuario(auth));
         return seguimiento;
     }
