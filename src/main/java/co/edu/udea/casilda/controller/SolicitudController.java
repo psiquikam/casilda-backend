@@ -5,9 +5,11 @@ import co.edu.udea.casilda.dto.request.ContactoTelefonicoRequest;
 import co.edu.udea.casilda.dto.request.SolicitudAcompanamientoRequest;
 import co.edu.udea.casilda.dto.request.UpdateSolicitudRequest;
 import co.edu.udea.casilda.dto.response.ContactoTelefonicoResponse;
+import co.edu.udea.casilda.dto.response.EvidenciaSolicitudResponse;
 import co.edu.udea.casilda.dto.response.UltimaCitaResponse;
 import co.edu.udea.casilda.dto.response.ProfesionalResponse;
 import co.edu.udea.casilda.dto.response.SolicitudAcompanamientoResponse;
+import co.edu.udea.casilda.service.EvidenciaSolicitudService;
 import co.edu.udea.casilda.service.SolicitudAcompanamientoService;
 import co.edu.udea.casilda.service.CorreoRepartoService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -17,11 +19,18 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 /**
@@ -35,6 +44,7 @@ public class SolicitudController {
 
     private final SolicitudAcompanamientoService service;
     private final CorreoRepartoService correoRepartoService;
+    private final EvidenciaSolicitudService evidenciaService;
 
     /**
      * Crea una nueva solicitud de acompañamiento
@@ -210,6 +220,47 @@ public class SolicitudController {
     @ApiResponse(responseCode = "200", description = "Historial de contactos obtenido exitosamente")
     public ResponseEntity<List<ContactoTelefonicoResponse>> listarContactos(@PathVariable Long id) {
         return ResponseEntity.ok(service.listarContactos(id));
+    }
+
+    /**
+     * Adjunta archivos a una solicitud
+     */
+    @PostMapping(path = "/acompanamiento/{id}/evidencias", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Adjuntar evidencias a una solicitud",
+            description = "Parte repetida `archivos`. Máximo 5 por solicitud, 10 MB cada uno y 25 MB por envío; PDF, "
+                    + "JPG, PNG, MP4, MOV o 3GP. Quien no es del Equipo de Atención solo adjunta a las solicitudes que "
+                    + "radicó. **Requiere autenticación.**")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Evidencias adjuntas"),
+            @ApiResponse(responseCode = "400", description = "Archivo, cantidad o tamaño inválido"),
+            @ApiResponse(responseCode = "404", description = "Solicitud no encontrada")
+    })
+    public ResponseEntity<List<EvidenciaSolicitudResponse>> adjuntarEvidencias(
+            @PathVariable Long id,
+            @RequestPart(value = "archivos", required = false) List<MultipartFile> archivos) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(evidenciaService.adjuntar(id, archivos));
+    }
+
+    /**
+     * Descarga una evidencia de una solicitud
+     */
+    @GetMapping("/acompanamiento/{id}/evidencias/{idEvidencia}")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Descargar una evidencia de la solicitud", description = "**Requiere autenticación.**")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Archivo"),
+            @ApiResponse(responseCode = "404", description = "No existe o no es accesible")
+    })
+    public ResponseEntity<Resource> descargarEvidencia(@PathVariable Long id, @PathVariable Long idEvidencia) {
+        EvidenciaSolicitudService.Descarga d = evidenciaService.descargar(id, idEvidencia);
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(d.nombre(), StandardCharsets.UTF_8).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .contentType(MediaType.parseMediaType(d.tipo()))
+                .body(d.recurso());
     }
 
 }

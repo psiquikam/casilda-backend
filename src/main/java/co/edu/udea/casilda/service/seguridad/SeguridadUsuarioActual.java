@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -49,19 +50,46 @@ public class SeguridadUsuarioActual {
     }
 
     public Actor actual() {
-        final Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
-            throw new AuthenticationCredentialsNotFoundException("Inicie sesión para continuar.");
-        }
-        final Set<String> autoridades = auth.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority).collect(Collectors.toSet());
+        final Authentication auth = autenticacion();
+        final Set<String> autoridades = autoridades(auth);
         final PerfilSeguridad perfil = ROLES.entrySet().stream()
                 .filter(e -> autoridades.contains(e.getKey()))
                 .map(Map.Entry::getValue)
                 .findFirst()
                 .orElseThrow(() -> new AccesoDenegadoException("Su usuario no tiene un rol de Seguridad."));
-        final String nombre = usuarioRepository.findByEmailIgnoreCase(auth.getName())
-                .map(Usuario::getNombre).orElse(auth.getName());
-        return new Actor(auth.getName(), nombre, perfil);
+        return new Actor(auth.getName(), nombre(auth), perfil);
+    }
+
+    /**
+     * Actor si la sesión tiene un rol {@code SPB_*}. ADMIN sin rol SPyB no cuenta: así una solicitud que radica
+     * ADMIN desde el Equipo de Atención no se marca como SPyB.
+     */
+    public Optional<Actor> spyb() {
+        final Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+            return Optional.empty();
+        }
+        final Set<String> autoridades = autoridades(auth);
+        return ROLES.entrySet().stream()
+                .filter(e -> e.getValue() != PerfilSeguridad.ADMIN && autoridades.contains(e.getKey()))
+                .map(Map.Entry::getValue)
+                .findFirst()
+                .map(perfil -> new Actor(auth.getName(), nombre(auth), perfil));
+    }
+
+    private static Authentication autenticacion() {
+        final Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {
+            throw new AuthenticationCredentialsNotFoundException("Inicie sesión para continuar.");
+        }
+        return auth;
+    }
+
+    private static Set<String> autoridades(final Authentication auth) {
+        return auth.getAuthorities().stream().map(GrantedAuthority::getAuthority).collect(Collectors.toSet());
+    }
+
+    private String nombre(final Authentication auth) {
+        return usuarioRepository.findByEmailIgnoreCase(auth.getName()).map(Usuario::getNombre).orElse(auth.getName());
     }
 }

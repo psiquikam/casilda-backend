@@ -27,6 +27,19 @@ public class SolicitudAcompanamientoResponse {
     private Integer medioSolicitudId;
     private String medioSolicitud;
 
+    /** {@code SPYB} si se radicó desde Seguridad; {@code EQUIPO_ATENCION} en otro caso. */
+    private String origen;
+    /** Perfil SPyB que la radicó (CENTRAL, ANALISTA, COORDINACION). Solo con origen SPYB. */
+    private String registradaPor;
+
+    // Canal virtual y contacto de quien envió el mensaje: solo en el detalle (no en listados).
+    private String canalVirtual;
+    private String contactoVirtualCorreo;
+    private String contactoVirtualTelefono;
+
+    /** Solo en el detalle. */
+    private List<EvidenciaSolicitudResponse> evidencias;
+
     private String observacionesTelefono;
     private String observacionesCorreo;
 
@@ -109,4 +122,11 @@ public class SolicitudAcompanamientoResponse {
     private Integer remitenteTipoDocumentoId;
     private String remitenteTipoDocumento;
     private String remitenteNumeroDocumento;
+
+    // Remitente (revisión SPyB del 4/12/2026): solo en el detalle.
+    private String remitenteVinculoRolInstitucional;
+    private String remitenteVinculoRolInstitucionalOtro;
+    private List<String> remitenteRelacionesConLaSituacion;
+    private String remitenteCorreo;
+    private String remitenteTelefono;
 }

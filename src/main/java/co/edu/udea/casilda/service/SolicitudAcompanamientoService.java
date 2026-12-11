@@ -92,6 +92,7 @@ public class SolicitudAcompanamientoService {
     private final PresuntoAgresorRepository presuntoAgresorRepository;
     private final VinculoUdeARepository vinculoUdeARepository;
     private final VinculoAgresorVictimaRepository vinculoAgresorVictimaRepository;
+    private final CamposSpybSolicitud camposSpyb;
 
     /**
      * Crea una nueva solicitud de acompañamiento usando arquitectura relacional
@@ -102,6 +103,9 @@ public class SolicitudAcompanamientoService {
 
         // Validar tipo de solicitud
         TipoSolicitud.fromId(request.getTipoSolicitudId());
+        MedioSolicitud medio = request.getMedioSolicitudId() == null ? null
+                : medioSolicitudRepository.findById(request.getMedioSolicitudId()).orElse(null);
+        camposSpyb.validarCreacion(request, medio);
 
         // Paso 1: Obtener/crear solicitante
         Persona solicitante = buscarOCrearPersona(request.getDatosSolicitante());
@@ -114,11 +118,14 @@ public class SolicitudAcompanamientoService {
 
         // Paso 3: Crear SolicitudAtencion
         SolicitudAtencion solicitud = crearSolicitudAtencion(remision, solicitante, request);
+        camposSpyb.registrarOrigen(solicitud);
 
         log.info("Solicitud creada exitosamente con ID: {}", solicitud.getId());
 
         // Retornar solo datos de la solicitud, sin datos de caso
-        return buildResponse(solicitud, remision);
+        SolicitudAcompanamientoResponse response = buildResponse(solicitud, remision);
+        camposSpyb.completarDetalle(response, solicitud);
+        return response;
     }
 
     /**
@@ -139,6 +146,7 @@ public class SolicitudAcompanamientoService {
         if (!SolicitudAcceso.soloPropias()) {
             response.setDiscapacidades(mapearDiscapacidades(persona));
         }
+        camposSpyb.completarDetalle(response, solicitud);
         return response;
     }
 
@@ -433,8 +441,11 @@ public class SolicitudAcompanamientoService {
         remision.setUsuarioCreacion(usuarioAutenticado);
         remision.setUsuarioActualizacion(usuarioAutenticado);
 
-        remision.setCargo(cargoRepository.findById(datos.getCargoId())
-                .orElseThrow(() -> new ResourceNotFoundException("Cargo no encontrado con ID: " + datos.getCargoId())));
+        if (datos.getCargoId() != null) {
+            remision.setCargo(cargoRepository.findById(datos.getCargoId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Cargo no encontrado con ID: " + datos.getCargoId())));
+        }
+        camposSpyb.aplicarRemitente(remision, datos);
 
         if (datos.getUnidadAdministrativaId() != null) {
             remision.setUnidadAdministrativa(unidadAdministrativaRepository.findById(datos.getUnidadAdministrativaId())
@@ -496,6 +507,7 @@ public class SolicitudAcompanamientoService {
 
         solicitud.setObservacionesTelefono(request.getObservacionesTelefono());
         solicitud.setObservacionesCorreo(request.getObservacionesCorreo());
+        camposSpyb.aplicarCanal(solicitud, request);
         solicitud.setDescripcionHechos(request.getDescripcionHechos().trim());
         solicitud.setLugarOcurrencia(normalizarTextoOpcional(request.getLugarOcurrencia()));
 
@@ -866,6 +878,7 @@ public class SolicitudAcompanamientoService {
         } else {
             solicitud.setMedioSolicitud(null);
         }
+        camposSpyb.actualizarCanal(solicitud, req);
 
         Remision remision = solicitud.getRemision();
         if (remision != null) {

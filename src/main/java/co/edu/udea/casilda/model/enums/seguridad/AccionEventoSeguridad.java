@@ -9,7 +9,10 @@ import lombok.RequiredArgsConstructor;
 public enum AccionEventoSeguridad implements CatalogoSeguridad {
     CREACION("Creación"),
     EVIDENCIA_ADJUNTA("Evidencia adjunta"),
-    EVIDENCIA_DESCARGADA("Evidencia descargada");
+    EVIDENCIA_DESCARGADA("Evidencia descargada"),
+    SOLICITUD_RADICADA("Solicitud de acompañamiento radicada"),
+    SOLICITUD_ASIGNADA("Responsable operativo asignado"),
+    CONSULTA_PERSONA("Consulta de persona por documento");
 
     private final String nombre;
 }

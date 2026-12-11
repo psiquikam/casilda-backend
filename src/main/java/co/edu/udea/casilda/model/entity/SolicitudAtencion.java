@@ -1,5 +1,6 @@
 package co.edu.udea.casilda.model.entity;
 
+import co.edu.udea.casilda.model.enums.CanalVirtual;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -68,6 +69,18 @@ public class SolicitudAtencion extends Auditable {
 
     @Column(name = "observacionescorreo", length = 500, nullable = true)
     private String observacionesCorreo;
+
+    /** Solo con medio Virtual. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "canal_virtual", length = 10)
+    private CanalVirtual canalVirtual;
+
+    /** Contacto de quien envió el mensaje por el canal virtual. Dato personal: no registrar en logs. */
+    @Column(name = "contacto_virtual_correo", length = 150)
+    private String contactoVirtualCorreo;
+
+    @Column(name = "contacto_virtual_telefono", length = 12)
+    private String contactoVirtualTelefono;
 
     @OneToMany(mappedBy = "solicitudAtencion", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<ContactoTelefonico> contactosTelefonicos = new ArrayList<>();

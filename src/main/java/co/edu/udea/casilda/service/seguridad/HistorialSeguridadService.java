@@ -39,4 +39,18 @@ public class HistorialSeguridadService {
         evento.setCambios(cambios == null || cambios.isEmpty() ? null : cambios);
         eventos.save(evento);
     }
+
+    /** Evento sobre algo que no es un registro (una solicitud, una consulta de persona...). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void registrar(final String referencia, final String actor, final AccionEventoSeguridad accion,
+                          final String detalle, final Map<String, Object> cambios) {
+        final EventoSeguridad evento = new EventoSeguridad();
+        evento.setReferencia(referencia);
+        evento.setAccion(accion);
+        evento.setFecha(Instant.now());
+        evento.setActor(actor);
+        evento.setDetalle(detalle);
+        evento.setCambios(cambios == null || cambios.isEmpty() ? null : cambios);
+        eventos.save(evento);
+    }
 }

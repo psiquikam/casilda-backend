@@ -516,12 +516,31 @@ Registros (fases F1 y F2):
 Analista, coordinación y ADMIN ven todas las actuaciones; la Central (`SPB_CENTRAL`), solo las suyas.
 Una actuación ajena responde `404`.
 
+Solicitudes de acompañamiento desde SPyB (fase F3):
+
+- `POST /solicitudes/acompanamiento` acepta `canalVirtual` (`CORREO`|`WHATSAPP`), `contactoVirtualCorreo` y
+  `contactoVirtualTelefono`, solo con medio Virtual. Desde SPyB el canal es obligatorio; el Equipo de
+  Atención puede seguir enviando Virtual sin canal. Un `PUT` sin estos campos conserva lo guardado y, si el
+  medio deja de ser Virtual, se limpian. Solo se devuelven en el detalle (`GET .../{id}`), no en listados.
+- El remitente admite `vinculoRolInstitucional` (con `vinculoRolInstitucionalOtro` si es `OTRO`),
+  `relacionesConLaSituacion[]`, `correo` y `telefono`. `cargoId` es opcional: se exige el cargo o el
+  vínculo. Desde SPyB se exige al menos un correo o un teléfono.
+- El origen (`SPYB` o `EQUIPO_ATENCION`) y `registradaPor` salen del rol de la sesión, nunca del cuerpo.
+- `POST /solicitudes/acompanamiento/{id}/evidencias` y `GET .../evidencias/{idEvidencia}`: adjuntos de la
+  solicitud (también para el Equipo de Atención). Quien no es del equipo solo actúa sobre lo que radicó.
+- `GET /seguridad/solicitudes-acompanamiento?asignada=` y `PATCH .../{id}/asignacion`: bandeja SPyB con
+  datos mínimos y responsable operativo de Seguridad (Central o analista). No cambia el reparto del
+  Equipo de Atención.
+- Los roles SPyB no reciben `GET /solicitudes/**`. Su búsqueda en `GET /personas/**` queda en
+  `eventoseguridad` y tiene límite por usuario (`app.seguridad.consulta-personas.limite`, 30 por minuto
+  por defecto; responde `429`).
+
 Despliegue:
 
 1. Desplegar el WAR e iniciar la aplicación para que Hibernate cree las tablas del módulo.
-2. Ejecutar `database/update_spyb_registros.sql` (idempotente). Crea los roles `SPB_CENTRAL`,
-   `SPB_ANALISTA` y `SPB_COORDINACION` si faltan, registra las rutas y sus permisos y da lectura de
-   maestros a la Central.
+2. Ejecutar `database/update_spyb_registros.sql` y `database/update_spyb_solicitudes.sql` (idempotentes).
+   Crean los roles `SPB_CENTRAL`, `SPB_ANALISTA` y `SPB_COORDINACION` si faltan, registran las rutas y sus
+   permisos y vuelven opcional `remision.idcargo` (Hibernate no quita un `NOT NULL`).
 3. Asignar los roles a los usuarios con `usuariorol` (ver `docs/GUIA_CREACION_ROLES.md`).
 
 ## Scripts SQL útiles

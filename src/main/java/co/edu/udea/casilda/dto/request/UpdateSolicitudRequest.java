@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -53,6 +54,20 @@ public class UpdateSolicitudRequest {
 
     private String observacionesTelefono;
     private String observacionesCorreo;
+
+    /**
+     * Solo con medio Virtual. Si no viene (o es {@code null}) se conserva lo guardado; una cadena vacía en el
+     * correo o el teléfono lo borra. Si el medio deja de ser Virtual, se limpian los tres.
+     */
+    @Pattern(regexp = "CORREO|WHATSAPP", message = "Indique si llegó por correo o por WhatsApp.")
+    private String canalVirtual;
+
+    @Email(message = "Verifique que el correo tenga el formato nombre@dominio.com.")
+    @Size(max = 150, message = "El correo no puede superar 150 caracteres.")
+    private String contactoVirtualCorreo;
+
+    @Pattern(regexp = "^$|^[0-9]{7,12}$", message = "Escriba solo números (de 7 a 12 dígitos).")
+    private String contactoVirtualTelefono;
 
     private Integer medioSolicitudId;
 
