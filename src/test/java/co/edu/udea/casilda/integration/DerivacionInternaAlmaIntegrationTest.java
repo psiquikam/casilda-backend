@@ -42,6 +42,10 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
                 .replace("\nBEGIN;\n", "\n").replace("\nCOMMIT;", "\n");
         jdbc.execute(migracion);
         jdbc.execute(migracion);
+        String migracionCampos = Files.readString(Path.of("database/update_cierre_observaciones_remisiones_alma.sql"))
+                .replace("\nBEGIN;\n", "\n").replace("\nCOMMIT;", "\n");
+        jdbc.execute(migracionCampos);
+        jdbc.execute(migracionCampos);
         int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='TECNICO_APH'", Integer.class);
         for (int id : new int[]{9701, 9702}) {
             jdbc.update("""
@@ -64,7 +68,8 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
                         .content(solicitud(atencion, "EA", false, CONSENTIMIENTO)))
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(1))
                 .andReturn().getResponse().getContentAsString()).path("idDerivacion").asText();
-        String novedad = "{\"fechaHora\":\"2026-01-02T10:00:00Z\",\"novedad\":\"Se contactó la dependencia\"}";
+        String novedad = "{\"fechaHora\":\"2026-01-02T10:00:00Z\",\"novedad\":\"Se contactó la dependencia\","
+                + "\"observaciones\":\"Se confirmó el envío por correo\"}";
         mockMvc.perform(post("/alma/derivaciones/internas/{id}/seguimientos", id)
                         .header("Authorization", otro).contentType(APPLICATION_JSON).content(novedad))
                 .andExpect(status().isForbidden());
@@ -85,6 +90,7 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isCreated()).andExpect(jsonPath("$.version").value(2))
                 .andExpect(jsonPath("$.seguimientos", hasSize(1)))
                 .andExpect(jsonPath("$.seguimientos[0].novedad").value("Se contactó la dependencia"))
+                .andExpect(jsonPath("$.seguimientos[0].observaciones").value("Se confirmó el envío por correo"))
                 .andExpect(jsonPath("$.seguimientos[0].autor").value("Tecnico 9701"));
         assertEquals(1, jdbc.queryForObject("""
                 SELECT count(*) FROM seguimientoremisionalma s
@@ -104,7 +110,18 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
                         .contentType(APPLICATION_JSON)
                         .content("{\"version\":2,\"estado\":\"CERRADA\",\"resultado\":\"Atendida\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("CERRADA"))
-                .andExpect(jsonPath("$.version").value(3)).andExpect(jsonPath("$.seguimientos", hasSize(1)));
+                .andExpect(jsonPath("$.version").value(3)).andExpect(jsonPath("$.seguimientos", hasSize(1)))
+                .andExpect(jsonPath("$.fechaCierre").isNotEmpty())
+                .andExpect(jsonPath("$.cerradoPor").value(9701));
+        entityManager.flush();
+        entityManager.clear();
+        mockMvc.perform(get("/alma/derivaciones/internas").header("Authorization", auth)
+                        .param("tipoContexto", "ATENCION_APH").param("idContexto", atencion))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].fechaCierre").isNotEmpty())
+                .andExpect(jsonPath("$[0].cerradoPor").value(9701))
+                .andExpect(jsonPath("$[0].seguimientos[0].observaciones")
+                        .value("Se confirmó el envío por correo"));
         mockMvc.perform(post("/alma/derivaciones/internas/{id}/seguimientos", id)
                         .header("Authorization", auth).contentType(APPLICATION_JSON).content(novedad))
                 .andExpect(status().isUnprocessableEntity());

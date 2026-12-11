@@ -88,6 +88,10 @@ public class RutaExternaAlmaService {
         ruta.setPeligroInminente(peligro);
         ruta.setConsentimiento(consentimiento == null || consentimiento.isNull() ? null : consentimiento.deepCopy());
         ruta.setFechaRegistro(ahora);
+        if (sinDerivacion) {
+            ruta.setFechaCierre(ahora);
+            ruta.setCerradoPor(atencionService.usuario(auth));
+        }
         rutas.saveAndFlush(ruta);
         contextos.registrarEvento(contexto, auth, "DERIVACION", ahora);
         log.info("Creada ruta externa RUT-{}", ruta.getId());
@@ -138,8 +142,12 @@ public class RutaExternaAlmaService {
         }
         ruta.setEstado(estado);
         ruta.setResultado(resultado);
-        ruta.setVersion(ruta.getVersion() + 1);
         Instant ahora = Instant.now();
+        if ("CERRADA".equals(estado)) {
+            ruta.setFechaCierre(ahora);
+            ruta.setCerradoPor(atencionService.usuario(auth));
+        }
+        ruta.setVersion(ruta.getVersion() + 1);
         contextos.registrarEvento(contexto, auth, "ACTUALIZACION", ahora);
         log.info("Actualizada ruta externa {}", codigo);
         return RutaExternaAlmaResponse.desde(ruta);

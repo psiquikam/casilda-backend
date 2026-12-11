@@ -220,7 +220,7 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detalles['persona.telefonoPrincipal']")
-                        .value("Ingrese un teléfono de 7 a 12 dígitos."));
+                        .value("Ingrese de 7 a 10 dígitos o un número internacional con +."));
         String id = objectMapper.readTree(mockMvc.perform(post("/alma/atenciones-aph")
                         .header("Authorization", auth).contentType(APPLICATION_JSON).content(REQUEST))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
@@ -454,7 +454,8 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                                 {"canalIngreso":"LLAMADA","lugarOcurrencia":"DENTRO_UDEA",
                                  "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001",
                                    "fechaNacimiento":"2000-02-29","identidadGenero":"MUJER_CIS",
-                                   "vinculoUniversidad":"ESTUDIANTE"},
+                                   "vinculoUniversidad":"ESTUDIANTE",
+                                   "correoInstitucional":"ana@medicina.udea.edu.co"},
                                  "solicitante":{"esTercero":true,"parentesco":"OTRO",
                                    "parentescoOtro":"Tía","correo":"tercera@example.edu.co"}}
                                 """))
@@ -463,6 +464,7 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.persona.fechaNacimiento").value("2000-02-29"))
                 .andExpect(jsonPath("$.persona.identidadGenero").value("MUJER_CIS"))
                 .andExpect(jsonPath("$.persona.vinculoUniversidad").value("ESTUDIANTE"))
+                .andExpect(jsonPath("$.persona.correoInstitucional").value("ana@medicina.udea.edu.co"))
                 .andExpect(jsonPath("$.solicitante.parentescoOtro").value("Tía"))
                 .andExpect(jsonPath("$.solicitante.correo").value("tercera@example.edu.co"));
 
@@ -478,6 +480,15 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.detalles.lugarOcurrencia").exists())
                 .andExpect(jsonPath("$.detalles['persona.fechaNacimiento']").exists())
                 .andExpect(jsonPath("$.detalles['solicitante.correo']").exists());
+
+        mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", auth)
+                        .contentType(APPLICATION_JSON).content("""
+                                {"canalIngreso":"LLAMADA",
+                                 "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001",
+                                   "correoInstitucional":"ana@example.com"}}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detalles['persona.correoInstitucional']").exists());
 
         JsonNode creada = objectMapper.readTree(mockMvc.perform(post("/alma/atenciones-aph")
                         .header("Authorization", auth).contentType(APPLICATION_JSON).content("""
@@ -526,7 +537,7 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
     @Transactional
     void validaLosLimitesDeLongitudDelTelefonoDeLaPersona() throws Exception {
         String auth = bearer("aph1@example.edu.co");
-        for (String telefono : new String[]{"1234567", "123456789012"}) {
+        for (String telefono : new String[]{"1234567", "1234567890", "+1234567", "+123456789012345"}) {
             mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", auth)
                             .contentType(APPLICATION_JSON).content("""
                                     {"canalIngreso":"LLAMADA",
@@ -535,7 +546,7 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                                     """.formatted(telefono)))
                     .andExpect(status().isCreated());
         }
-        for (String telefono : new String[]{"123456", "1234567890123", "+1234567"}) {
+        for (String telefono : new String[]{"123456", "12345678901", "+0123456", "+1234567890123456"}) {
             mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", auth)
                             .contentType(APPLICATION_JSON).content("""
                                     {"canalIngreso":"LLAMADA",
@@ -544,6 +555,31 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                                     """.formatted(telefono)))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.detalles['persona.telefonoPrincipal']").exists());
+        }
+    }
+
+    @Test
+    @Transactional
+    void validaTelefonoDelSolicitanteConPrefijoInternacionalObligatorio() throws Exception {
+        String auth = bearer("aph1@example.edu.co");
+        for (String telefono : new String[]{"1234567", "1234567890", "+521234567890"}) {
+            mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", auth)
+                            .contentType(APPLICATION_JSON).content("""
+                                    {"canalIngreso":"LLAMADA",
+                                     "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001"},
+                                     "solicitante":{"esTercero":true,"parentesco":"PAREJA","telefono":"%s"}}
+                                    """.formatted(telefono)))
+                    .andExpect(status().isCreated());
+        }
+        for (String telefono : new String[]{"123456", "12345678901", "521234567890", "+123456", "+0123456"}) {
+            mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", auth)
+                            .contentType(APPLICATION_JSON).content("""
+                                    {"canalIngreso":"LLAMADA",
+                                     "persona":{"tipoIdentificacion":"CC","numeroIdentificacion":"1000000001"},
+                                     "solicitante":{"esTercero":true,"parentesco":"PAREJA","telefono":"%s"}}
+                                    """.formatted(telefono)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detalles['solicitante.telefono']").exists());
         }
     }
 

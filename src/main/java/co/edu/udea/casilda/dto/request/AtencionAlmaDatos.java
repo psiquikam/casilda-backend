@@ -58,12 +58,17 @@ public class AtencionAlmaDatos {
 
         private String vinculoUniversidad;
 
-        @Pattern(regexp = "^[0-9]{7,12}$", message = "Ingrese un teléfono de 7 a 12 dígitos.")
+        @Pattern(regexp = "^(?:[0-9]{7,10}|\\+[1-9][0-9]{6,14})$",
+                message = "Ingrese de 7 a 10 dígitos o un número internacional con +.")
         private String telefonoPrincipal;
 
         @Email(message = "Ingrese un correo válido.")
         @Size(max = 150, message = "Ingrese máximo 150 caracteres.")
         private String correoPersonal;
+
+        @Email(message = "Ingrese un correo válido.")
+        @Size(max = 150, message = "Ingrese máximo 150 caracteres.")
+        private String correoInstitucional;
 
         @Size(max = 80, message = "Ingrese máximo 80 caracteres.")
         private String ciudad;
@@ -84,7 +89,8 @@ public class AtencionAlmaDatos {
         @Size(max = 100, message = "Ingrese máximo 100 caracteres.")
         private String apellidos;
 
-        @Pattern(regexp = "^\\+?\\d{7,15}$", message = "Ingrese un teléfono válido.")
+        @Pattern(regexp = "^(?:[0-9]{7,10}|\\+[1-9][0-9]{6,14})$",
+                message = "Ingrese de 7 a 10 dígitos o un número internacional con +.")
         private String telefono;
 
         @Email(message = "Ingrese un correo válido.")

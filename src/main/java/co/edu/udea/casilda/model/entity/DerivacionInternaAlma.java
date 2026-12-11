@@ -61,6 +61,13 @@ public class DerivacionInternaAlma extends Auditable {
     @Column(name = "fecharegistro", nullable = false, updatable = false)
     private Instant fechaRegistro;
 
+    @Column(name = "fechacierre")
+    private Instant fechaCierre;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idusuariocierre")
+    private Usuario cerradoPor;
+
     @OneToMany(mappedBy = "derivacion", fetch = FetchType.LAZY)
     @OrderBy("fechaHora ASC, id ASC")
     private List<SeguimientoRemisionAlma> seguimientos = new ArrayList<>();

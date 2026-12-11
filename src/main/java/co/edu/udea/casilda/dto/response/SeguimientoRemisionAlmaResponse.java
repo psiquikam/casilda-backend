@@ -6,10 +6,12 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 
-public record SeguimientoRemisionAlmaResponse(String idSeguimiento, Instant fechaHora, String novedad, String autor) {
+public record SeguimientoRemisionAlmaResponse(String idSeguimiento, Instant fechaHora, String novedad,
+        String observaciones, String autor) {
     public static SeguimientoRemisionAlmaResponse desde(SeguimientoRemisionAlma seguimiento) {
         return new SeguimientoRemisionAlmaResponse("SEG-%04d".formatted(seguimiento.getId()),
-                seguimiento.getFechaHora(), seguimiento.getNovedad(), seguimiento.getAutor().getNombre());
+                seguimiento.getFechaHora(), seguimiento.getNovedad(), seguimiento.getObservaciones(),
+                seguimiento.getAutor().getNombre());
     }
 
     public static List<SeguimientoRemisionAlmaResponse> desde(List<SeguimientoRemisionAlma> seguimientos) {

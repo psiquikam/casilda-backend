@@ -40,6 +40,7 @@ import java.time.format.DateTimeParseException;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -51,7 +52,9 @@ public class AtencionAlmaService {
     static final Set<String> CAMPOS_PERSONA = Set.of("tipoIdentificacion", "numeroIdentificacion",
             "primerNombre", "segundoNombre", "primerApellido", "segundoApellido",
             "fechaNacimiento", "identidadGenero", "vinculoUniversidad",
-            "telefonoPrincipal", "correoPersonal", "ciudad", "estrato");
+            "telefonoPrincipal", "correoPersonal", "correoInstitucional", "ciudad", "estrato");
+    private static final Pattern CORREO_INSTITUCIONAL_UDEA =
+            Pattern.compile("^[^\\s@]+@([a-z0-9-]+\\.)*udea\\.edu\\.co$", Pattern.CASE_INSENSITIVE);
     private static final Set<String> CAMPOS_SOLICITANTE = Set.of(
             "esTercero", "nombres", "apellidos", "telefono", "correo", "parentesco", "parentescoOtro");
     private static final Set<String> EDITABLES = Set.of("BORRADOR", "EN_GESTION_APH");
@@ -420,6 +423,12 @@ public class AtencionAlmaService {
                 } catch (DateTimeParseException ex) {
                     errores.put("persona.fechaNacimiento", "Ingrese la fecha en formato AAAA-MM-DD.");
                 }
+            }
+            String correoInstitucional = persona.getCorreoInstitucional();
+            if (StringUtils.hasText(correoInstitucional)
+                    && !CORREO_INSTITUCIONAL_UDEA.matcher(correoInstitucional.trim()).matches()) {
+                errores.put("persona.correoInstitucional",
+                        "Ingrese un correo institucional de la UdeA o uno de sus subdominios.");
             }
         }
         if (dto.getSolicitante() != null) {

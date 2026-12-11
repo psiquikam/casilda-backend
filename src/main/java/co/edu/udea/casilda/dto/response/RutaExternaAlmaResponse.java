@@ -2,12 +2,13 @@ package co.edu.udea.casilda.dto.response;
 
 import co.edu.udea.casilda.model.entity.RutaExternaAlma;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
 public record RutaExternaAlmaResponse(String idRuta, Integer version, String tipoContexto,
         String idContexto, String entidad, String motivo, LocalDate fechaActivacion, String estado,
-        String resultado, boolean peligroInminente, JsonNode consentimiento,
+        String resultado, Instant fechaCierre, Long cerradoPor, boolean peligroInminente, JsonNode consentimiento,
         List<SeguimientoRemisionAlmaResponse> seguimientos) {
     public static RutaExternaAlmaResponse desde(RutaExternaAlma ruta) {
         boolean atencion = ruta.getAtencion() != null;
@@ -16,8 +17,9 @@ public record RutaExternaAlmaResponse(String idRuta, Integer version, String tip
                 : ruta.getCaso().getCodigo();
         return new RutaExternaAlmaResponse("RUT-%04d".formatted(ruta.getId()), ruta.getVersion(),
                 atencion ? "ATENCION_APH" : "CASO", codigo, ruta.getEntidad(), ruta.getMotivo(),
-                ruta.getFechaActivacion(), ruta.getEstado(), ruta.getResultado(), ruta.isPeligroInminente(),
-                ruta.getConsentimiento(),
+                ruta.getFechaActivacion(), ruta.getEstado(), ruta.getResultado(), ruta.getFechaCierre(),
+                ruta.getCerradoPor() == null ? null : ruta.getCerradoPor().getId(),
+                ruta.isPeligroInminente(), ruta.getConsentimiento(),
                 SeguimientoRemisionAlmaResponse.desde(ruta.getSeguimientos()));
     }
 }

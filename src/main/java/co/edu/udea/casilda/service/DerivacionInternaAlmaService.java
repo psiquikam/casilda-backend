@@ -131,10 +131,13 @@ public class DerivacionInternaAlmaService {
         if (!StringUtils.hasText(resultado) || resultado.trim().length() < 3 || resultado.length() > 500) {
             throw atencionService.validacion(Map.of("resultado", "Ingrese un resultado de 3 a 500 caracteres."));
         }
+        Instant ahora = Instant.now();
         derivacion.setEstado("CERRADA");
         derivacion.setResultado(resultado.trim());
+        derivacion.setFechaCierre(ahora);
+        derivacion.setCerradoPor(atencionService.usuario(auth));
         derivacion.setVersion(derivacion.getVersion() + 1);
-        contextos.registrarEvento(contexto, auth, "ACTUALIZACION", Instant.now());
+        contextos.registrarEvento(contexto, auth, "ACTUALIZACION", ahora);
         log.info("Cerrada derivación interna {}", codigo);
         return DerivacionInternaAlmaResponse.desde(derivacion);
     }
