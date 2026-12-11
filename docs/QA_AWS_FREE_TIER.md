@@ -36,6 +36,30 @@ Sigue el esquema de producción de
    `/opt/tomcat/webapps/`; reiniciar Tomcat.
 8. **Respaldos**: [backup-uploads.sh](../deploy/qa/backup-uploads.sh) en cron hacia S3 (en trabajo).
 
+## Catálogo de lugar de ocurrencia en QA
+
+El despliegue del WAR no ejecuta automáticamente los scripts de `database`. Para una
+base existente, después de arrancar la versión del backend que incluye el PR #34 y
+verificar que Hibernate actualizó el esquema sin errores, un administrador con
+acceso a la base de QA debe ejecutar desde el repositorio:
+
+```bash
+psql -v ON_ERROR_STOP=1 -f database/update_textos_equipo_atencion.sql
+```
+
+Configure la conexión segura a QA antes de ejecutar el comando. El script también
+completa como `INICIAL` los tipos de consentimiento vacíos; la inserción de la
+opción de lugar es idempotente. Verifique el resultado en la misma base:
+
+```sql
+SELECT id, nombre FROM public.lugarocurrencia
+WHERE nombre = 'No ocurrió dentro de las actividades misionales o institucionales';
+```
+
+Debe haber una fila y la opción debe aparecer en el desplegable del formulario tras
+recargarlo. Para una instalación nueva, la opción también está incluida en
+`database/insert_relaciones_misionales_equipo_atencion.sql`.
+
 ## Conexión a la base de datos con pgAdmin (túnel SSH)
 
 La base de datos no es pública: se accede a través de la EC2, que actúa como bastión, con un túnel SSH.

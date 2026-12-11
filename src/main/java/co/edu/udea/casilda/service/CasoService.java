@@ -86,6 +86,9 @@ public class CasoService {
                 caso = casosExistentes.get(0);
             } else {
                 // Crear un nuevo caso
+                if (request.getIdRegimen() == null || request.getIdEps() == null) {
+                    throw new IllegalArgumentException("La EPS y el régimen de salud son obligatorios para crear el caso.");
+                }
                 esNuevo = true;
                 Cita cita = citaRepository.findById(request.getCitaId())
                         .orElseThrow(() -> new ResourceNotFoundException(
@@ -113,12 +116,6 @@ public class CasoService {
                 }
                 caso.setIdentidadGenero(identidadGenero);
 
-                Regimen defaultRegimen = regimenRepository.findById(1)
-                        .orElseThrow(() -> new ResourceNotFoundException("Regimen por defecto no encontrado (ID 1)"));
-                EPS defaultEps = epsRepository.findById(1)
-                        .orElseThrow(() -> new ResourceNotFoundException("EPS por defecto no encontrado (ID 1)"));
-                caso.setRegimen(defaultRegimen);
-                caso.setEps(defaultEps);
             }
         }
 
@@ -127,10 +124,12 @@ public class CasoService {
 
         // Actualizar régimen y EPS
         if (request.getIdRegimen() != null) {
-            caso.setRegimen(regimenRepository.findById(request.getIdRegimen()).orElse(null));
+            caso.setRegimen(regimenRepository.findById(request.getIdRegimen())
+                    .orElseThrow(() -> new ResourceNotFoundException("Régimen de salud no encontrado.")));
         }
         if (request.getIdEps() != null) {
-            caso.setEps(epsRepository.findById(request.getIdEps()).orElse(null));
+            caso.setEps(epsRepository.findById(request.getIdEps())
+                    .orElseThrow(() -> new ResourceNotFoundException("EPS no encontrada.")));
         }
 
         // Actualizar datos demográficos en Caso
