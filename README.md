@@ -497,6 +497,33 @@ Endpoints protegidos, disponibles para los roles `ADMIN` y `GESTOR_CONTENIDO`:
 - `GET /seguimiento/{codigoCaso}`
 - `GET /dashboard/revisor`
 
+### Seguridad a Personas y Bienes (SPyB)
+
+Módulo independiente de `Caso`: una actuación de seguridad puede cerrarse sin generar caso y, si se
+vincula, solo guarda la referencia. Todas sus entidades extienden `Auditable` (quién y cuándo) y cada
+acción queda en `eventoseguridad`, un historial que solo admite inserciones. Los catálogos SPyB son
+enums que viajan como código (`NOVEDAD`, `VICTIMA`...) junto con su nombre legible.
+
+Registros (fases F1 y F2):
+
+- `POST /seguridad/registros` — consecutivo `SPB-AAAA-NNNNN`; quien registra sale de la sesión.
+- `GET /seguridad/registros?pestana=&propios=&page=&size=` — respuesta `{ items, total, page, size }`.
+  Pestañas: `TODOS`, `NUEVOS`, `REVISION`, `PENDIENTE_VINCULACION`, `CERRADOS`.
+- `GET /seguridad/registros/{id}`
+- `POST /seguridad/registros/{id}/evidencias` — `multipart/form-data`, parte `archivos`; máximo 5 por registro.
+- `GET /seguridad/registros/{id}/evidencias/{idEvidencia}` — la descarga queda en el historial.
+
+Analista, coordinación y ADMIN ven todas las actuaciones; la Central (`SPB_CENTRAL`), solo las suyas.
+Una actuación ajena responde `404`.
+
+Despliegue:
+
+1. Desplegar el WAR e iniciar la aplicación para que Hibernate cree las tablas del módulo.
+2. Ejecutar `database/update_spyb_registros.sql` (idempotente). Crea los roles `SPB_CENTRAL`,
+   `SPB_ANALISTA` y `SPB_COORDINACION` si faltan, registra las rutas y sus permisos y da lectura de
+   maestros a la Central.
+3. Asignar los roles a los usuarios con `usuariorol` (ver `docs/GUIA_CREACION_ROLES.md`).
+
 ## Scripts SQL útiles
 
 - `docs/GUIA_CREACION_ROLES.md` (tutorial DB-only para crear roles, permisos y usuarios)

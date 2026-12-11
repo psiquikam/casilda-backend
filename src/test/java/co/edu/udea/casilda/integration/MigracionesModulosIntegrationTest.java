@@ -153,6 +153,27 @@ class MigracionesModulosIntegrationTest {
     }
 
     @Test
+    void migracionSpybCreaRolesYPermisosSinDuplicar() {
+        jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('endpoint', 'id'), (SELECT MAX(id) FROM endpoint), true)",
+                Long.class);
+        ResourceDatabasePopulator spyb =
+                new ResourceDatabasePopulator(new FileSystemResource("database/update_spyb_registros.sql"));
+
+        for (int i = 0; i < 2; i++) {
+            spyb.execute(dataSource);
+            for (String rol : List.of("SPB_CENTRAL", "SPB_ANALISTA", "SPB_COORDINACION")) {
+                assertEquals(1, contar("SELECT COUNT(*) FROM rol WHERE codigo = '" + rol + "' AND activo"));
+                assertEquals(1, permisos("/seguridad/registros", "POST", rol));
+                assertEquals(1, permisos("/seguridad/registros/{id}/evidencias/{idEvidencia}", "GET", rol));
+                assertEquals(1, permisos("/maestros/**", "GET", rol));
+            }
+            assertEquals(1, permisos("/seguridad/registros/{id}", "GET", "ADMIN"));
+            assertEquals(0, permisos("/seguridad/registros", "GET", "PROFESIONAL"));
+            assertEquals(5, contar("SELECT COUNT(*) FROM endpoint WHERE path LIKE '/seguridad/registros%'"));
+        }
+    }
+
+    @Test
     void migracionAgregaIndicadorDePeligroYConservaElValorDeAtencionesPrevias() {
         jdbc.execute("ALTER TABLE atencionalmaaph DROP COLUMN IF EXISTS peligroinminenteomisiontriaje");
         jdbc.update("""
