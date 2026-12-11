@@ -195,10 +195,10 @@ La atención APH admite un único PDF de hasta 10 MiB, en estado `BORRADOR` o
 `EN_GESTION_APH`. El archivo se guarda fuera de la raíz pública en
 `app.reportes.evidencias.directorio`; ese directorio debe ser persistente y
 privado. Subirlo o eliminarlo incrementa la versión de la atención.
-El Tomcat embebido acepta descartar hasta 25 MiB de una solicitud rechazada para
+El Tomcat embebido acepta descartar hasta 102 MiB de una solicitud rechazada para
 que el cliente pueda recibir el error 413; esto no aumenta el límite de 10 MiB
 por archivo. En un Tomcat externo, configurar
-`maxSwallowSize="26214400"` en el conector HTTP; la propiedad de Spring solo
+`maxSwallowSize="106954752"` en el conector HTTP; la propiedad de Spring solo
 configura el Tomcat embebido.
 
 Las remisiones admiten contexto de atención y de caso propio o legado. Psicología
