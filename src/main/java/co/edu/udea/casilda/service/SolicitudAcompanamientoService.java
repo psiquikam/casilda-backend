@@ -469,6 +469,35 @@ public class SolicitudAcompanamientoService {
     }
 
     /**
+     * Radica en la bandeja de reparto del Equipo de Atención la solicitud que pide SPyB con {@code crear-caso}.
+     * Es directa y sin medio: no hay remitente ni canal que registrar. El caso lo abre el Equipo de Atención por el
+     * flujo normal (cita atendida → caso), porque un caso exige una cita. Marca el origen SPyB desde la sesión.
+     * La víctima se busca por documento y solo se crea si no existe, con el contacto que capturó Seguridad.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public SolicitudAtencion crearDesdeSeguridad(DatosSolicitanteRequest victima, String descripcionHechos,
+            String lugarOcurrencia, String agresorIdentificacion, String agresorNombre) {
+        Persona solicitante = buscarOCrearPersona(victima);
+        SolicitudAtencion solicitud = new SolicitudAtencion();
+        Usuario usuario = obtenerUsuarioAutenticado();
+        solicitud.setSolicitante(solicitante);
+        solicitud.setUsuarioCreacion(usuario);
+        solicitud.setUsuarioActualizacion(usuario);
+        solicitud.setTipoSolicitud(tipoSolicitudRepository.findById(TipoSolicitud.DIRECTA.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("TipoSolicitud directa no encontrado")));
+        solicitud.setEstadoSolicitud(estadoSolicitudRepository.findById(EstadoSolicitud.SIN_ASIGNAR.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "EstadoSolicitud no encontrado con ID: " + EstadoSolicitud.SIN_ASIGNAR.getId())));
+        solicitud.setDescripcionHechos(descripcionHechos);
+        solicitud.setLugarOcurrencia(normalizarTextoOpcional(lugarOcurrencia));
+        SolicitudAtencion guardada = solicitudAtencionRepository.save(solicitud);
+        guardarPresuntoAgresor(guardada, agresorIdentificacion, agresorNombre, null, null, null, null, null, null);
+        camposSpyb.registrarOrigen(guardada);
+        log.info("Solicitud {} radicada desde un registro de seguridad", guardada.getId());
+        return guardada;
+    }
+
+    /**
      * Crea la solicitud de atención
      */
     private SolicitudAtencion crearSolicitudAtencion(Remision remision, Persona solicitante,

@@ -12,7 +12,15 @@ public enum AccionEventoSeguridad implements CatalogoSeguridad {
     EVIDENCIA_DESCARGADA("Evidencia descargada"),
     SOLICITUD_RADICADA("Solicitud de acompañamiento radicada"),
     SOLICITUD_ASIGNADA("Responsable operativo asignado"),
-    CONSULTA_PERSONA("Consulta de persona por documento");
+    CONSULTA_PERSONA("Consulta de persona por documento"),
+    CONSULTA_FICHA("Consulta de la ficha"),
+    CONSULTA_SUGERENCIAS("Consulta de casos por documento"),
+    REVISION_INICIADA("Revisión iniciada"),
+    OBSERVACION("Observación agregada"),
+    VINCULACION_CASO("Vinculación a caso"),
+    ACTUACION_INDEPENDIENTE("Cierre como actuación independiente"),
+    SUBSANACION_SOLICITADA("Subsanación solicitada"),
+    CASO_SOLICITADO("Caso solicitado al Equipo de Atención");
 
     private final String nombre;
 }

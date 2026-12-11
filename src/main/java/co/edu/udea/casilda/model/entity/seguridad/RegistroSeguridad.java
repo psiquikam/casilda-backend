@@ -2,6 +2,8 @@ package co.edu.udea.casilda.model.entity.seguridad;
 
 import co.edu.udea.casilda.model.entity.Auditable;
 import co.edu.udea.casilda.model.entity.Campus;
+import co.edu.udea.casilda.model.entity.Caso;
+import co.edu.udea.casilda.model.entity.SolicitudAtencion;
 import co.edu.udea.casilda.model.enums.seguridad.CanalRecepcionSeguridad;
 import co.edu.udea.casilda.model.enums.seguridad.EstadoRegistroSeguridad;
 import co.edu.udea.casilda.model.enums.seguridad.ParticipacionPersonaSeguridad;
@@ -36,6 +38,7 @@ import org.hibernate.annotations.BatchSize;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -131,6 +134,51 @@ public class RegistroSeguridad extends Auditable {
 
     @Column(name = "observacionescentral", columnDefinition = "text")
     private String observacionesCentral;
+
+    // Decisión del analista: vinculación a un caso existente o cierre como actuación independiente.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idcaso")
+    private Caso caso;
+
+    @Column(name = "criteriovinculacion", columnDefinition = "text")
+    private String criterioVinculacion;
+
+    @Column(name = "fechavinculacion")
+    private Instant fechaVinculacion;
+
+    @Column(name = "usuariovinculacion", length = 255)
+    private String usuarioVinculacion;
+
+    // Subsanación pedida a quien registró. Con DEFAULT para que ddl-auto pueda agregarla a una tabla con filas.
+    @Column(name = "solicitasubsanacion", nullable = false, columnDefinition = "boolean default false not null")
+    private boolean solicitaSubsanacion;
+
+    @Column(name = "motivosubsanacion", columnDefinition = "text")
+    private String motivoSubsanacion;
+
+    @Column(name = "fechasubsanacion")
+    private Instant fechaSubsanacion;
+
+    /** Clasificación del analista al crear el caso. */
+    @Column(name = "esvbg")
+    private Boolean esVbg;
+
+    /** Códigos de MODALIDADES_VIOLENCIA del front (por ejemplo {@code psicologica}). */
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "categoriavbgregistroseguridad", joinColumns = @JoinColumn(name = "idregistroseguridad"))
+    @Column(name = "categoria", nullable = false, length = 60)
+    @BatchSize(size = 50)
+    private Set<String> categoriasVbg = new LinkedHashSet<>();
+
+    /** Solicitud que se radicó al Equipo de Atención con {@code crear-caso}; el caso lo abre ese equipo. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idsolicitudatencion")
+    private SolicitudAtencion solicitudAtencion;
+
+    @OneToMany(mappedBy = "registro", fetch = FetchType.LAZY)
+    @OrderBy("fecha ASC, id ASC")
+    @BatchSize(size = 50)
+    private List<ObservacionRegistroSeguridad> observaciones = new ArrayList<>();
 
     @OneToMany(mappedBy = "registro", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @BatchSize(size = 50)

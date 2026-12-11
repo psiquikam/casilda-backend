@@ -535,10 +535,30 @@ Solicitudes de acompañamiento desde SPyB (fase F3):
   `eventoseguridad` y tiene límite por usuario (`app.seguridad.consulta-personas.limite`, 30 por minuto
   por defecto; responde `429`).
 
+Gestión del analista (fase F4):
+
+- `GET /seguridad/analista/conteos` y `GET /seguridad/analista/bandeja?pestana=` (analista, coordinación,
+  ADMIN). Acompañamientos, cámaras, remisiones y UAD cuentan 0 hasta las fases F5 a F7.
+- `GET /seguridad/casos/sugerencias-vinculacion?numeroDocumento=`: casos con ese documento, sin datos del
+  expediente. La consulta queda en el historial.
+- Cada consulta de `GET /seguridad/registros/{id}` queda en el historial. Cuando el analista abre un registro
+  `NUEVO`, pasa a `EN_REVISION`, o a `PENDIENTE_VINCULACION` si el documento coincide con algún caso. También
+  pasa a revisión con la primera observación del analista.
+- `POST /seguridad/registros/{id}/observaciones` (analista y Central): acumulativas e inmutables; el origen
+  sale de la sesión.
+- Solo el analista, y solo sobre registros abiertos (`NUEVO`, `EN_REVISION`, `PENDIENTE_VINCULACION`):
+  `vincular-caso`, `declarar-independiente`, `solicitar-subsanacion` y `crear-caso`. Un registro ya decidido
+  responde `409`, igual que una edición simultánea.
+- `crear-caso` guarda la clasificación y radica una solicitud directa con origen SPyB en la bandeja de reparto
+  del Equipo de Atención (un caso exige cita atendida). El registro queda en `CASO_SOLICITADO` con
+  `idSolicitud`; `idCaso` aparece cuando ese equipo abre el caso. La víctima debe tener tipo y número de
+  documento; si no existe en CASILDA, se crea con su contacto.
+
 Despliegue:
 
 1. Desplegar el WAR e iniciar la aplicación para que Hibernate cree las tablas del módulo.
-2. Ejecutar `database/update_spyb_registros.sql` y `database/update_spyb_solicitudes.sql` (idempotentes).
+2. Ejecutar `database/update_spyb_registros.sql`, `database/update_spyb_solicitudes.sql` y
+   `database/update_spyb_gestion.sql` (idempotentes).
    Crean los roles `SPB_CENTRAL`, `SPB_ANALISTA` y `SPB_COORDINACION` si faltan, registran las rutas y sus
    permisos y vuelven opcional `remision.idcargo` (Hibernate no quita un `NOT NULL`).
 3. Asignar los roles a los usuarios con `usuariorol` (ver `docs/GUIA_CREACION_ROLES.md`).

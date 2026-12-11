@@ -92,6 +92,7 @@ public class RegistroSeguridadService {
     private final SeguridadUsuarioActual usuarioActual;
     private final RegistroSeguridadMapper mapper;
     private final ReporteEvidenciaStorageService almacen;
+    private final RevisionRegistroSeguridad revision;
 
     @Transactional
     public RegistroSeguridadCreadoResponse crear(final CrearRegistroSeguridadRequest req) {
@@ -169,10 +170,18 @@ public class RegistroSeguridadService {
                 .build();
     }
 
-    @Transactional(readOnly = true)
+    /**
+     * Ficha del registro. Cada consulta queda en el historial (datos sensibles) y, si la abre el analista por
+     * primera vez, inicia la revisión.
+     */
+    @Transactional
     public RegistroSeguridadResponse obtener(final Long id) {
         final SeguridadUsuarioActual.Actor actor = usuarioActual.actual();
-        return mapper.aFicha(visible(id, actor));
+        final RegistroSeguridad registro = visible(id, actor);
+        if (!revision.iniciarSiAplica(registro, actor)) {
+            historial.registrar(registro, actor, AccionEventoSeguridad.CONSULTA_FICHA, registro.getEstado(), null, null);
+        }
+        return mapper.aFicha(registro);
     }
 
     /**
@@ -249,7 +258,7 @@ public class RegistroSeguridadService {
     public record Descarga(Resource recurso, String nombre, String tipo) {
     }
 
-    private RegistroSeguridad visible(final Long id, final SeguridadUsuarioActual.Actor actor) {
+    RegistroSeguridad visible(final Long id, final SeguridadUsuarioActual.Actor actor) {
         final RegistroSeguridad registro = registros.findWithCampusById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Registro de seguridad no encontrado."));
         if (!actor.veTodo() && !esCreador(registro, actor)) {

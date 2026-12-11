@@ -10,6 +10,9 @@ import co.edu.udea.casilda.model.entity.seguridad.PersonaRegistroSeguridad;
 import co.edu.udea.casilda.model.entity.seguridad.RegistroSeguridad;
 import co.edu.udea.casilda.model.enums.seguridad.CatalogoSeguridad;
 import co.edu.udea.casilda.model.enums.seguridad.ParticipacionPersonaSeguridad;
+import co.edu.udea.casilda.model.entity.Caso;
+import co.edu.udea.casilda.repository.CasoRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -23,12 +26,16 @@ import java.util.List;
  * transacción: recorre relaciones perezosas.
  */
 @Component
+@RequiredArgsConstructor
 public class RegistroSeguridadMapper {
 
     static final ZoneId BOGOTA = ZoneId.of("America/Bogota");
 
+    private final CasoRepository casoRepository;
+
     public RegistroSeguridadResponse aFicha(final RegistroSeguridad r) {
         final List<EvidenciaSeguridadResponse> evidencias = r.getEvidencias().stream().map(this::aEvidencia).toList();
+        final Caso caso = casoDe(r);
         return RegistroSeguridadResponse.builder()
                 .id(r.getId())
                 .consecutivo(r.getConsecutivo())
@@ -59,6 +66,27 @@ public class RegistroSeguridadMapper {
                 .actuacion(aActuacion(r, evidencias))
                 .evidencias(evidencias)
                 .observacionesCentral(r.getObservacionesCentral())
+                .observaciones(r.getObservaciones().stream().map(o -> RegistroSeguridadResponse.Observacion.builder()
+                        .id(o.getId())
+                        .fecha(local(o.getFecha()))
+                        .autor(o.getAutor())
+                        .origen(o.getOrigen().name())
+                        .texto(o.getTexto())
+                        .build()).toList())
+                .clasificacionVbg(r.getEsVbg() == null ? null : RegistroSeguridadResponse.ClasificacionVbg.builder()
+                        .esVbg(r.getEsVbg())
+                        .categorias(List.copyOf(r.getCategoriasVbg()))
+                        .build())
+                .idCaso(caso == null ? null : caso.getId())
+                .codigoCaso(caso == null ? null : caso.getCodigo())
+                .criterioVinculacion(r.getCriterioVinculacion())
+                .fechaVinculacion(local(r.getFechaVinculacion()))
+                .usuarioVinculacion(r.getUsuarioVinculacion())
+                .idSolicitud(r.getSolicitudAtencion() == null ? null : r.getSolicitudAtencion().getId())
+                .codigoSolicitud(r.getSolicitudAtencion() == null ? null : "SOL-" + r.getSolicitudAtencion().getId())
+                .solicitaSubsanacion(r.isSolicitaSubsanacion())
+                .motivoSubsanacion(r.getMotivoSubsanacion())
+                .fechaSubsanacion(local(r.getFechaSubsanacion()))
                 .fechaCreacion(local(r.getCreatedAt()))
                 .usuarioCreacion(r.getCreatedBy())
                 .fechaModificacion(local(r.getModifiedAt()))
@@ -73,6 +101,15 @@ public class RegistroSeguridadMapper {
                 .tamano(e.getTamanoBytes())
                 .tipo(e.getTipoContenido())
                 .build();
+    }
+
+    /** Caso vinculado o, si se pidió al Equipo de Atención, el que ese equipo abrió desde la solicitud. */
+    private Caso casoDe(final RegistroSeguridad r) {
+        if (r.getCaso() != null || r.getSolicitudAtencion() == null) {
+            return r.getCaso();
+        }
+        return casoRepository.findFirstByCitaSolicitudAtencionIdOrderByFechaCreacionAsc(r.getSolicitudAtencion().getId())
+                .orElse(null);
     }
 
     static OffsetDateTime local(final Instant instante) {

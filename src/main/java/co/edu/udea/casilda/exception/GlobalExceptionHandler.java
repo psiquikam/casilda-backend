@@ -2,6 +2,7 @@ package co.edu.udea.casilda.exception;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.validation.FieldError;
@@ -71,6 +72,21 @@ public class GlobalExceptionHandler {
             LimiteConsultasException ex, WebRequest request) {
         ErrorResponse errorResponse = buildErrorResponse(HttpStatus.TOO_MANY_REQUESTS, ex.getMessage(), request);
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).body(errorResponse);
+    }
+
+    @ExceptionHandler(ConflictoEstadoException.class)
+    public ResponseEntity<ErrorResponse> handleConflictoEstadoException(
+            ConflictoEstadoException ex, WebRequest request) {
+        ErrorResponse errorResponse = buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage(), request);
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponse);
+    }
+
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleOptimisticLockingFailure(
+            ObjectOptimisticLockingFailureException ex, WebRequest request) {
+        ErrorResponse errorResponse = buildErrorResponse(HttpStatus.CONFLICT,
+                "Otra persona modificó este registro. Actualice e intente de nuevo.", request);
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponse);
     }
 
     @ExceptionHandler(DuplicateResourceException.class)
