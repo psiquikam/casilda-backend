@@ -92,6 +92,8 @@ public class SolicitudAcompanamientoService {
     private final PresuntoAgresorRepository presuntoAgresorRepository;
     private final VinculoUdeARepository vinculoUdeARepository;
     private final VinculoAgresorVictimaRepository vinculoAgresorVictimaRepository;
+    private final EvidenciaSolicitudRepository evidenciaSolicitudRepository;
+    private final ReporteEvidenciaStorageService evidenciaStorageService;
 
     /**
      * Crea una nueva solicitud de acompañamiento usando arquitectura relacional
@@ -827,6 +829,16 @@ public class SolicitudAcompanamientoService {
         log.info("Eliminando solicitud con ID: {}", id);
         SolicitudAtencion solicitud = solicitudAtencionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Solicitud no encontrada con ID: " + id));
+        List<EvidenciaSolicitud> evidencias = evidenciaSolicitudRepository.findBySolicitudIdOrderByIdAsc(id);
+        evidenciaSolicitudRepository.deleteAll(evidencias);
+        evidenciaSolicitudRepository.flush();
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+                new org.springframework.transaction.support.TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        evidencias.forEach(e -> evidenciaStorageService.eliminar(e.getNombreAlmacenado()));
+                    }
+                });
         presuntoAgresorRepository.deleteBySolicitudAtencionId(id);
         solicitudAtencionRepository.delete(solicitud);
     }
@@ -1303,13 +1315,24 @@ public class SolicitudAcompanamientoService {
      * D-UAD-16: quien no es del equipo de atención solo lee las solicitudes que radicó. Si no es suya responde
      * igual que si no existiera, para no revelar que existe.
      */
-    private void exigirAccesoLectura(SolicitudAtencion solicitud) {
+    void exigirAccesoLectura(SolicitudAtencion solicitud) {
         if (!SolicitudAcceso.soloPropias()) {
             return;
         }
         Long usuarioId = idUsuarioAutenticado();
         Usuario creador = solicitud.getUsuarioCreacion();
         if (usuarioId == null || creador == null || !usuarioId.equals(creador.getId())) {
+            throw new ResourceNotFoundException("Solicitud no encontrada con ID: " + solicitud.getId());
+        }
+    }
+
+    void exigirAccesoAdjuntar(SolicitudAtencion solicitud) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        boolean administrador = auth != null && auth.isAuthenticated() && auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN") || a.getAuthority().equals("ROLE_COORDINADOR"));
+        Long usuarioId = idUsuarioAutenticado();
+        Usuario creador = solicitud.getUsuarioCreacion();
+        if (!administrador && (usuarioId == null || creador == null || !usuarioId.equals(creador.getId()))) {
             throw new ResourceNotFoundException("Solicitud no encontrada con ID: " + solicitud.getId());
         }
     }

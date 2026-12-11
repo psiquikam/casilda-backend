@@ -33,6 +33,10 @@ public class EvidenciaAtencionAlmaService {
             throw atenciones.validacion(Map.of("evidencias", "La atención admite un único archivo PDF."));
         }
         MultipartFile archivo = archivos.getFirst();
+        if (archivo.getSize() > 10L * 1024 * 1024) {
+            throw new AtencionAlmaException(HttpStatus.PAYLOAD_TOO_LARGE, "EVIDENCIA_DEMASIADO_GRANDE",
+                    "El archivo no puede superar 10 MB.", Map.of());
+        }
         if (!"application/pdf".equalsIgnoreCase(archivo.getContentType())) {
             throw atenciones.validacion(Map.of("evidencias", "Seleccione un archivo PDF."));
         }
