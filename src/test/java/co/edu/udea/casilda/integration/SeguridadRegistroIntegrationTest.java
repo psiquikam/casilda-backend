@@ -96,10 +96,10 @@ class SeguridadRegistroIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.actuacion.camaras").value("PENDIENTE_VERIFICACION"))
                 .andExpect(jsonPath("$.fechaHoraHechos").value("2026-11-13T10:15:00-05:00"));
 
-        assertEquals("CREACION", jdbc.queryForObject(
-                "SELECT accion FROM eventoseguridad WHERE idregistroseguridad = ?", String.class, id));
+        assertEquals(List.of("CREACION", "CONSULTA_FICHA"), jdbc.queryForList(
+                "SELECT accion FROM eventoseguridad WHERE idregistroseguridad = ? ORDER BY id", String.class, id));
         assertEquals("Operadora Central de prueba", jdbc.queryForObject(
-                "SELECT actor FROM eventoseguridad WHERE idregistroseguridad = ?", String.class, id));
+                "SELECT actor FROM eventoseguridad WHERE idregistroseguridad = ? AND accion = 'CREACION'", String.class, id));
     }
 
     @Test
@@ -132,12 +132,12 @@ class SeguridadRegistroIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].id", not(hasItem(idInt))));
 
-        mockMvc.perform(get("/seguridad/registros/{id}", id).header("Authorization", bearer(ANALISTA)))
-                .andExpect(status().isOk());
         mockMvc.perform(get("/seguridad/registros").param("pestana", "NUEVOS").param("size", "100")
                         .header("Authorization", bearer(ANALISTA)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[*].id", hasItem(idInt)));
+        mockMvc.perform(get("/seguridad/registros/{id}", id).header("Authorization", bearer(ANALISTA)))
+                .andExpect(status().isOk());
         mockMvc.perform(get("/seguridad/registros").param("propios", "true").param("size", "100")
                         .header("Authorization", bearer(ANALISTA)))
                 .andExpect(jsonPath("$.items[*].id", not(hasItem(idInt))));
@@ -184,7 +184,7 @@ class SeguridadRegistroIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(get("/seguridad/registros/{id}", id).header("Authorization", bearer(ANALISTA)))
                 .andExpect(jsonPath("$.actuacion.archivos[0]").value("soporte.pdf"));
 
-        assertEquals(List.of("CREACION", "EVIDENCIA_ADJUNTA", "EVIDENCIA_DESCARGADA"), jdbc.queryForList(
+        assertEquals(List.of("CREACION", "EVIDENCIA_ADJUNTA", "EVIDENCIA_DESCARGADA", "REVISION_INICIADA"), jdbc.queryForList(
                 "SELECT accion FROM eventoseguridad WHERE idregistroseguridad = ? ORDER BY id", String.class, id));
     }
 

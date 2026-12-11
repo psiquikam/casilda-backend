@@ -56,3 +56,29 @@ ON CONFLICT (idendpoint, idrol) DO NOTHING;
 
 INSERT INTO mediosolicitud (id, nombre) VALUES (2, 'Virtual') ON CONFLICT (id) DO NOTHING;
 INSERT INTO tiposolicitud (id, nombre) VALUES (2, 'Indirecta') ON CONFLICT (id) DO NOTHING;
+
+-- F4: gestión del analista (database/update_spyb_gestion.sql).
+INSERT INTO endpoint (id, path, http_method, activo, publico) VALUES
+    (1010, '/seguridad/analista/conteos', 'GET', true, false),
+    (1011, '/seguridad/analista/bandeja', 'GET', true, false),
+    (1012, '/seguridad/casos/sugerencias-vinculacion', 'GET', true, false),
+    (1013, '/seguridad/registros/{id}/observaciones', 'POST', true, false),
+    (1014, '/seguridad/registros/{id}/vincular-caso', 'POST', true, false),
+    (1015, '/seguridad/registros/{id}/declarar-independiente', 'POST', true, false),
+    (1016, '/seguridad/registros/{id}/solicitar-subsanacion', 'POST', true, false),
+    (1017, '/seguridad/registros/{id}/crear-caso', 'POST', true, false)
+ON CONFLICT (id) DO UPDATE SET path = EXCLUDED.path, http_method = EXCLUDED.http_method, activo = true, publico = false;
+
+INSERT INTO endpointrole (idendpoint, idrol)
+SELECT e.id, r.id FROM endpoint e JOIN rol r ON r.codigo IN ('SPB_ANALISTA', 'SPB_COORDINACION', 'ADMIN')
+WHERE e.id BETWEEN 1010 AND 1012
+ON CONFLICT (idendpoint, idrol) DO NOTHING;
+
+INSERT INTO endpointrole (idendpoint, idrol)
+SELECT 1013, r.id FROM rol r WHERE r.codigo IN ('SPB_ANALISTA', 'SPB_CENTRAL')
+ON CONFLICT (idendpoint, idrol) DO NOTHING;
+
+INSERT INTO endpointrole (idendpoint, idrol)
+SELECT e.id, r.id FROM endpoint e JOIN rol r ON r.codigo = 'SPB_ANALISTA'
+WHERE e.id BETWEEN 1014 AND 1017
+ON CONFLICT (idendpoint, idrol) DO NOTHING;

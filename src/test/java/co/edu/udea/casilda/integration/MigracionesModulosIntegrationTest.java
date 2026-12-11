@@ -202,6 +202,28 @@ class MigracionesModulosIntegrationTest {
     }
 
     @Test
+    void migracionSpybGestionDejaLasDecisionesSoloAlAnalista() {
+        jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('endpoint', 'id'), (SELECT MAX(id) FROM endpoint), true)",
+                Long.class);
+        ResourceDatabasePopulator spyb =
+                new ResourceDatabasePopulator(new FileSystemResource("database/update_spyb_gestion.sql"));
+        for (int i = 0; i < 2; i++) {
+            spyb.execute(dataSource);
+            for (String rol : List.of("SPB_ANALISTA", "SPB_COORDINACION", "ADMIN")) {
+                assertEquals(1, permisos("/seguridad/analista/bandeja", "GET", rol));
+                assertEquals(1, permisos("/seguridad/casos/sugerencias-vinculacion", "GET", rol));
+            }
+            assertEquals(1, permisos("/seguridad/registros/{id}/observaciones", "POST", "SPB_CENTRAL"));
+            for (String ruta : List.of("vincular-caso", "declarar-independiente", "solicitar-subsanacion", "crear-caso")) {
+                assertEquals(1, permisos("/seguridad/registros/{id}/" + ruta, "POST", "SPB_ANALISTA"));
+                assertEquals(0, permisos("/seguridad/registros/{id}/" + ruta, "POST", "SPB_CENTRAL"));
+                assertEquals(0, permisos("/seguridad/registros/{id}/" + ruta, "POST", "SPB_COORDINACION"));
+            }
+            assertEquals(0, permisos("/seguridad/analista/bandeja", "GET", "SPB_CENTRAL"));
+        }
+    }
+
+    @Test
     void migracionAgregaIndicadorDePeligroYConservaElValorDeAtencionesPrevias() {
         jdbc.execute("ALTER TABLE atencionalmaaph DROP COLUMN IF EXISTS peligroinminenteomisiontriaje");
         jdbc.update("""
