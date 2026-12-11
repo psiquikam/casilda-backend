@@ -32,7 +32,7 @@ class PersonaControllerTest {
     @Test
     void personaEndpoint() throws Exception {
         SolicitudAcompanamientoService service = mock(SolicitudAcompanamientoService.class);
-        mvc(new PersonaController(service)).perform(get("/personas/documento/123").param("tipoDocumentoId", "1"))
+        mvc(new PersonaController(service, org.mockito.Mockito.mock(co.edu.udea.casilda.service.seguridad.ConsultaPersonaSeguridadService.class))).perform(get("/personas/documento/123").param("tipoDocumentoId", "1"))
                 .andExpect(status().isOk());
     }
 }

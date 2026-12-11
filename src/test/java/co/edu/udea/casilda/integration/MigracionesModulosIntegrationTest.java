@@ -174,6 +174,34 @@ class MigracionesModulosIntegrationTest {
     }
 
     @Test
+    void migracionSpybSolicitudesVuelveOpcionalElCargoYDaPermisosSinListados() {
+        jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('endpoint', 'id'), (SELECT MAX(id) FROM endpoint), true)",
+                Long.class);
+        jdbc.execute("ALTER TABLE remision ALTER COLUMN idcargo SET NOT NULL");
+        ResourceDatabasePopulator spyb =
+                new ResourceDatabasePopulator(new FileSystemResource("database/update_spyb_solicitudes.sql"));
+
+        for (int i = 0; i < 2; i++) {
+            spyb.execute(dataSource);
+            assertEquals("YES", jdbc.queryForObject("""
+                    SELECT is_nullable FROM information_schema.columns
+                    WHERE table_schema = current_schema() AND table_name = 'remision' AND column_name = 'idcargo'
+                    """, String.class));
+            for (String rol : List.of("SPB_CENTRAL", "SPB_ANALISTA", "SPB_COORDINACION")) {
+                assertEquals(1, permisos("/solicitudes/acompanamiento", "POST", rol));
+                assertEquals(1, permisos("/solicitudes/acompanamiento/{id}/evidencias", "POST", rol));
+                assertEquals(1, permisos("/personas/**", "GET", rol));
+                assertEquals(1, permisos("/seguridad/solicitudes-acompanamiento", "GET", rol));
+                assertEquals(0, permisos("/solicitudes/**", "GET", rol));
+            }
+            assertEquals(1, permisos("/seguridad/solicitudes-acompanamiento/{id}/asignacion", "PATCH", "SPB_CENTRAL"));
+            assertEquals(1, permisos("/seguridad/solicitudes-acompanamiento/{id}/asignacion", "PATCH", "SPB_ANALISTA"));
+            assertEquals(0, permisos("/seguridad/solicitudes-acompanamiento/{id}/asignacion", "PATCH", "SPB_COORDINACION"));
+            assertEquals(1, contar("SELECT COUNT(*) FROM rol WHERE codigo = 'SPB_CENTRAL'"));
+        }
+    }
+
+    @Test
     void migracionAgregaIndicadorDePeligroYConservaElValorDeAtencionesPrevias() {
         jdbc.execute("ALTER TABLE atencionalmaaph DROP COLUMN IF EXISTS peligroinminenteomisiontriaje");
         jdbc.update("""

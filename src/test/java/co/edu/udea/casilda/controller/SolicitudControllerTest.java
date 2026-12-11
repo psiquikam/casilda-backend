@@ -37,7 +37,7 @@ class SolicitudControllerTest {
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 10), 0));
         CorreoRepartoService correo = mock(CorreoRepartoService.class);
         when(service.asignarSolicitud(anyLong(), any())).thenReturn(new SolicitudAcompanamientoResponse());
-        MockMvc m = mvc(new SolicitudController(service, correo));
+        MockMvc m = mvc(new SolicitudController(service, correo, mock(co.edu.udea.casilda.service.EvidenciaSolicitudService.class)));
         m.perform(post("/solicitudes/acompanamiento").contentType("application/json").content(JSON)).andExpect(status().isCreated());
         m.perform(get("/solicitudes/acompanamiento/1")).andExpect(status().isOk());
         m.perform(get("/solicitudes/acompanamiento").param("idEstadoSolicitud", "2")).andExpect(status().isOk());
