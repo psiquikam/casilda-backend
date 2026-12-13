@@ -10,6 +10,10 @@ import co.edu.udea.casilda.exception.ResourceNotFoundException;
 import co.edu.udea.casilda.model.entity.Caso;
 import co.edu.udea.casilda.model.entity.ActividadMisional;
 import co.edu.udea.casilda.model.entity.Cita;
+import co.edu.udea.casilda.model.entity.EPS;
+import co.edu.udea.casilda.model.entity.EstadoCita;
+import co.edu.udea.casilda.model.entity.IdentidadGenero;
+import co.edu.udea.casilda.model.entity.Regimen;
 import co.edu.udea.casilda.model.entity.DiscapacidadPersona;
 import co.edu.udea.casilda.model.entity.Persona;
 import co.edu.udea.casilda.model.entity.Remision;
@@ -20,6 +24,9 @@ import co.edu.udea.casilda.model.entity.PresuntoAgresor;
 import co.edu.udea.casilda.repository.AtencionRepository;
 import co.edu.udea.casilda.repository.ActividadMisionalRepository;
 import co.edu.udea.casilda.repository.CasoRepository;
+import co.edu.udea.casilda.repository.CitaRepository;
+import co.edu.udea.casilda.repository.EPSRepository;
+import co.edu.udea.casilda.repository.RegimenRepository;
 import co.edu.udea.casilda.repository.PersonaRepository;
 import co.edu.udea.casilda.repository.SubTipoDiscapacidadRepository;
 import co.edu.udea.casilda.repository.UsuarioRepository;
@@ -35,6 +42,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import co.edu.udea.casilda.model.enums.EstadoCitaEnum;
 
 import java.util.List;
 import java.util.Optional;
@@ -51,6 +59,15 @@ class CasoServiceTest {
 
     @Mock
     private CasoRepository casoRepository;
+
+    @Mock
+    private CitaRepository citaRepository;
+
+    @Mock
+    private EPSRepository epsRepository;
+
+    @Mock
+    private RegimenRepository regimenRepository;
 
     @Mock
     private AtencionRepository atencionRepository;
@@ -201,6 +218,69 @@ class CasoServiceTest {
         assertThrows(ResourceNotFoundException.class, () -> casoService.registrarPestanaDatosPersona(request));
         assertEquals(List.of(existente), solicitante.getDiscapacidades());
         verify(personaRepository, never()).saveAndFlush(any(Persona.class));
+    }
+
+    @Test
+    void noCreaCasoSinEpsYRegimen() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("profesional", "test", List.of()));
+        when(usuarioRepository.findByEmail("profesional")).thenReturn(Optional.of(new Usuario()));
+        when(casoRepository.findByCitaIdOrderByFechaCreacionDesc(7L)).thenReturn(List.of());
+        PestanaDatosPersonaRequest request = new PestanaDatosPersonaRequest();
+        request.setCitaId(7L);
+
+        assertThrows(IllegalArgumentException.class, () -> casoService.registrarPestanaDatosPersona(request));
+        request.setIdRegimen(2);
+        assertThrows(IllegalArgumentException.class, () -> casoService.registrarPestanaDatosPersona(request));
+        verify(casoRepository, never()).save(any(Caso.class));
+    }
+
+    @Test
+    void creaCasoConEpsYRegimenSeleccionados() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken("profesional", "test", List.of()));
+        when(usuarioRepository.findByEmail("profesional")).thenReturn(Optional.of(new Usuario()));
+        SolicitudAtencion solicitud = new SolicitudAtencion();
+        solicitud.setId(5L);
+        solicitud.setIdentidadGenero(new IdentidadGenero());
+        Cita cita = new Cita();
+        cita.setSolicitudAtencion(solicitud);
+        cita.setEstadoCita(new EstadoCita(EstadoCitaEnum.ATENDIDA.getId(), "Atendida"));
+        when(citaRepository.findById(7L)).thenReturn(Optional.of(cita));
+        Regimen regimen = new Regimen();
+        EPS eps = new EPS();
+        when(regimenRepository.findById(3)).thenReturn(Optional.of(regimen));
+        when(epsRepository.findById(7)).thenReturn(Optional.of(eps));
+        when(casoRepository.save(any(Caso.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        PestanaDatosPersonaRequest request = new PestanaDatosPersonaRequest();
+        request.setCitaId(7L);
+        request.setIdRegimen(3);
+        request.setIdEps(7);
+
+        casoService.registrarPestanaDatosPersona(request);
+
+        verify(casoRepository).save(org.mockito.ArgumentMatchers.argThat(caso ->
+                caso.getRegimen() == regimen && caso.getEps() == eps));
+    }
+
+    @Test
+    void conservaSaludExistenteSiNoSeActualizaYRechazaIdsInvalidos() {
+        prepararCaso(new Persona(), new Persona());
+        Caso caso = casoRepository.findById(10L).orElseThrow();
+        Regimen regimen = new Regimen();
+        EPS eps = new EPS();
+        caso.setRegimen(regimen);
+        caso.setEps(eps);
+        when(casoRepository.save(caso)).thenReturn(caso);
+        PestanaDatosPersonaRequest request = new PestanaDatosPersonaRequest();
+        request.setIdCaso(10L);
+        casoService.registrarPestanaDatosPersona(request);
+        assertEquals(regimen, caso.getRegimen());
+        assertEquals(eps, caso.getEps());
+
+        request.setIdEps(999);
+        when(epsRepository.findById(999)).thenReturn(Optional.empty());
+        assertThrows(ResourceNotFoundException.class, () -> casoService.registrarPestanaDatosPersona(request));
     }
 
     private void prepararCaso(Persona solicitante, Persona remitente) {

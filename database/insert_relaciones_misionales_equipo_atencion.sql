@@ -33,7 +33,8 @@ SELECT (SELECT COALESCE(MAX(id), 0) FROM formaocurrencia) + ROW_NUMBER() OVER (O
 FROM pendientes;
 
 WITH opciones(orden, nombre) AS (
-    VALUES (1, 'Dentro de la Universidad'), (2, 'Fuera de la Universidad'), (3, 'Mixto'), (4, 'N/A')
+    VALUES (1, 'Dentro de la Universidad'), (2, 'Fuera de la Universidad'), (3, 'Mixto'), (4, 'N/A'),
+           (5, 'No ocurrió dentro de las actividades misionales o institucionales')
 ), pendientes AS (
     SELECT orden, nombre FROM opciones
     WHERE NOT EXISTS (SELECT 1 FROM lugarocurrencia existente WHERE existente.nombre = opciones.nombre)
