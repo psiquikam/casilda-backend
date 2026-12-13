@@ -3,8 +3,8 @@
 -- Contrato: «SPyB - Lo que necesitamos de Backend» (frontend, 7 de diciembre de 2026), Parte A §1-§2 y Parte B.
 --
 -- CUÁNDO EJECUTAR: después de desplegar el backend. Hibernate (ddl-auto: update) agrega las columnas nuevas de
--- solicitudatencion y remision y crea solicitudacompanamientoseguridad, evidenciasolicitudatencion,
--- remisionrelacionsituacion y limiteconsultaseguridad. El script es idempotente.
+-- solicitudatencion y remision y crea solicitudacompanamientoseguridad, remisionrelacionsituacion y
+-- limiteconsultaseguridad. El script es idempotente.
 --
 -- QUÉ HACE
 --   1. Vuelve opcional remision.idcargo (el vínculo o rol institucional lo reemplaza). Hibernate no quita un
@@ -17,7 +17,8 @@
 --        ADMIN: GET /seguridad/solicitudes-acompanamiento.
 --        SPB_CENTRAL, SPB_ANALISTA: PATCH /seguridad/solicitudes-acompanamiento/{id}/asignacion.
 --      Los roles SPyB NO reciben GET /solicitudes/** (Parte B §7: sin listados ni expedientes del Equipo de
---      Atención). El Equipo de Atención ya adjunta y descarga evidencias con sus permisos sobre /solicitudes/**.
+--      Atención). Los demás roles adjuntan evidencias según database/update_permisos_evidencias_solicitud.sql;
+--      quien no es ADMIN ni COORDINADOR solo adjunta a las solicitudes que radicó (exigirAccesoAdjuntar).
 -- =====================================================================================================
 
 BEGIN;

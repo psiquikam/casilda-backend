@@ -37,8 +37,6 @@ public class SolicitudAcompanamientoResponse {
     private String contactoVirtualCorreo;
     private String contactoVirtualTelefono;
 
-    /** Solo en el detalle. */
-    private List<EvidenciaSolicitudResponse> evidencias;
 
     private String observacionesTelefono;
     private String observacionesCorreo;

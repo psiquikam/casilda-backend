@@ -87,7 +87,7 @@ public class RegistroSeguridadController {
 
     @PostMapping(path = "/{id}/evidencias", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @Operation(summary = "Adjuntar archivos a una actuación",
-            description = "Parte repetida `archivos`. Máximo 5 por registro, 10 MB cada uno y 25 MB por envío; "
+            description = "Parte repetida `archivos`. Máximo 5 por registro, con los límites de tamaño de ReporteEvidenciaStorageService (25 MB cada uno); "
                     + "PDF, JPG, PNG, MP4, MOV o 3GP. Solo quien hizo el registro, mientras esté NUEVO o en "
                     + "SUBSANACION_REQUERIDA. **Requiere autenticación.**")
     @ApiResponses(value = {

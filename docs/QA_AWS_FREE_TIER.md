@@ -30,7 +30,7 @@ Sigue el esquema de producción de
    `insert_usuarios_prueba.sql`. Los roles ya los crea `initial_data.sql`, y las tablas `estadosolicitud`
    y `estadocita` tienen columnas de auditoría, por lo que sus inserts deben nombrar las columnas.
 5. **Imágenes**: `sudo mkdir -p /opt/casilda/uploads/contenidos && sudo chown -R tomcat:tomcat /opt/casilda/uploads`.
-6. **Nginx**: proxy de `/api-casilda/` a `127.0.0.1:8080`, `client_max_body_size 2m`; HTTPS con
+6. **Nginx**: proxy de `/api-casilda/` a `127.0.0.1:8080`, `client_max_body_size 102m`; HTTPS con
    `certbot --nginx` (renovación en cron). Puerto 8080 cerrado en el SG.
 7. **Despliegue**: `mvn clean package -DskipTests`, copiar `target/api-casilda.war` a la EC2 y a
    `/opt/tomcat/webapps/`; reiniciar Tomcat.

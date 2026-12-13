@@ -163,6 +163,25 @@ class SolicitudAccesoTest {
     }
 
     @Test
+    void soloElCreadorOLaCoordinacionPuedenAdjuntarEvidencias() {
+        sesion("ROLE_USUARIO");
+        usuarioRegistrado();
+        SolicitudAtencion propia = new SolicitudAtencion();
+        propia.setId(50L);
+        Usuario creador = new Usuario();
+        creador.setId(USUARIO_ID);
+        propia.setUsuarioCreacion(creador);
+        service.exigirAccesoAdjuntar(propia);
+
+        creador.setId(99L);
+        assertThrows(ResourceNotFoundException.class, () -> service.exigirAccesoAdjuntar(propia));
+        sesion("ROLE_REVISOR");
+        assertThrows(ResourceNotFoundException.class, () -> service.exigirAccesoAdjuntar(propia));
+        sesion("ROLE_COORDINADOR");
+        service.exigirAccesoAdjuntar(propia);
+    }
+
+    @Test
     void elRolUsuarioListaSoloLoQueRadico() {
         sesion("ROLE_USUARIO");
         usuarioRegistrado();

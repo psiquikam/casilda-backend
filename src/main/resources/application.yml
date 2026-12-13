@@ -22,8 +22,8 @@ spring:
 
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 25MB
+      max-file-size: 25MB
+      max-request-size: 101MB
   mail:
     host: ${CASILDA_SMTP_HOST:smtp-relay.brevo.com}
     port: ${CASILDA_SMTP_PORT:587}
@@ -40,7 +40,7 @@ spring:
 server:
   port: 8080
   tomcat:
-    max-swallow-size: 25MB
+    max-swallow-size: 102MB
   servlet:
     context-path: /api/v1
 

@@ -195,10 +195,10 @@ La atención APH admite un único PDF de hasta 10 MiB, en estado `BORRADOR` o
 `EN_GESTION_APH`. El archivo se guarda fuera de la raíz pública en
 `app.reportes.evidencias.directorio`; ese directorio debe ser persistente y
 privado. Subirlo o eliminarlo incrementa la versión de la atención.
-El Tomcat embebido acepta descartar hasta 25 MiB de una solicitud rechazada para
+El Tomcat embebido acepta descartar hasta 102 MiB de una solicitud rechazada para
 que el cliente pueda recibir el error 413; esto no aumenta el límite de 10 MiB
 por archivo. En un Tomcat externo, configurar
-`maxSwallowSize="26214400"` en el conector HTTP; la propiedad de Spring solo
+`maxSwallowSize="106954752"` en el conector HTTP; la propiedad de Spring solo
 configura el Tomcat embebido.
 
 Las remisiones admiten contexto de atención y de caso propio o legado. Psicología
@@ -526,8 +526,8 @@ Solicitudes de acompañamiento desde SPyB (fase F3):
   `relacionesConLaSituacion[]`, `correo` y `telefono`. `cargoId` es opcional: se exige el cargo o el
   vínculo. Desde SPyB se exige al menos un correo o un teléfono.
 - El origen (`SPYB` o `EQUIPO_ATENCION`) y `registradaPor` salen del rol de la sesión, nunca del cuerpo.
-- `POST /solicitudes/acompanamiento/{id}/evidencias` y `GET .../evidencias/{idEvidencia}`: adjuntos de la
-  solicitud (también para el Equipo de Atención). Quien no es del equipo solo actúa sobre lo que radicó.
+- Los roles SPyB pueden adjuntar evidencias con `POST /solicitudes/acompanamiento/{id}/evidencias`
+  (implementado en `EvidenciaSolicitudController`), solo a las solicitudes que radicaron.
 - `GET /seguridad/solicitudes-acompanamiento?asignada=` y `PATCH .../{id}/asignacion`: bandeja SPyB con
   datos mínimos y responsable operativo de Seguridad (Central o analista). No cambia el reparto del
   Equipo de Atención.

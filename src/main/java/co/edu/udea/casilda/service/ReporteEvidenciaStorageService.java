@@ -22,8 +22,8 @@ import java.util.UUID;
 @Slf4j
 public class ReporteEvidenciaStorageService {
 
-    private static final long MAX_FILE_SIZE = 10L * 1024 * 1024;
-    private static final long MAX_REQUEST_SIZE = 25L * 1024 * 1024;
+    private static final long MAX_FILE_SIZE = 25L * 1024 * 1024;
+    private static final long MAX_REQUEST_SIZE = 100L * 1024 * 1024;
     private static final int MAX_FILES = 5;
 
     private static final Map<String, String> ALLOWED_TYPES = Map.of(
@@ -102,7 +102,7 @@ public class ReporteEvidenciaStorageService {
         }
         final long total = archivos.stream().mapToLong(MultipartFile::getSize).sum();
         if (total > MAX_REQUEST_SIZE) {
-            throw new IllegalArgumentException("Las evidencias superan el tamaño total máximo de 25MB");
+            throw new IllegalArgumentException("Las evidencias superan el tamaño total máximo de 100 MB");
         }
     }
 
@@ -111,7 +111,7 @@ public class ReporteEvidenciaStorageService {
             throw new IllegalArgumentException("La evidencia no puede estar vacía");
         }
         if (archivo.getSize() > MAX_FILE_SIZE) {
-            throw new IllegalArgumentException("Cada evidencia puede pesar máximo 10MB");
+            throw new IllegalArgumentException("Cada evidencia puede pesar máximo 25 MB");
         }
         if (!ALLOWED_TYPES.containsKey(normalizarTipo(archivo.getContentType()))) {
             throw new IllegalArgumentException(

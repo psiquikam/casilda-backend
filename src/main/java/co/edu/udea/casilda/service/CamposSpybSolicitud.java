@@ -37,7 +37,6 @@ public class CamposSpybSolicitud {
     static final String SOLO_VIRTUAL = "Solo aplica cuando la solicitud llega por medio Virtual.";
 
     private final OrigenSolicitudSeguridadService origen;
-    private final EvidenciaSolicitudService evidencias;
 
     /** El maestro guarda «Presencial» y «Virtual»; se compara por nombre para no depender del id de cada entorno. */
     static boolean esVirtual(final MedioSolicitud medio) {
@@ -137,7 +136,6 @@ public class CamposSpybSolicitud {
             response.setOrigen("SPYB");
             response.setRegistradaPor(datos.getRegistradaPor().name());
         }, () -> response.setOrigen("EQUIPO_ATENCION"));
-        response.setEvidencias(evidencias.listar(solicitud.getId()));
         final Remision remision = solicitud.getRemision();
         if (remision != null) {
             response.setRemitenteVinculoRolInstitucional(remision.getVinculoRolInstitucional() == null ? null

@@ -40,6 +40,7 @@ INSERT INTO endpoint (path, http_method, activo, publico) VALUES
     ('/solicitudes/acompanamiento/{id}/ultima-cita', 'GET', true, false),
     ('/solicitudes/**', 'POST', true, false),
     ('/solicitudes/acompanamiento', 'POST', true, false),
+    ('/solicitudes/acompanamiento/{id}/evidencias', 'POST', true, false),
     ('/solicitudes/acompanamiento/{id}/contacto', 'POST', true, false),
     ('/solicitudes/**', 'PUT', true, false),
     ('/solicitudes/**', 'DELETE', true, false),
@@ -283,6 +284,12 @@ SELECT e.id, r.id
 FROM endpoint e
 JOIN rol r ON r.codigo IN ('ADMIN', 'COORDINADOR', 'PROFESIONAL', 'REVISOR')
 WHERE e.path = '/solicitudes/acompanamiento' AND e.http_method = 'POST'
+ON CONFLICT (idendpoint, idrol) DO NOTHING;
+
+INSERT INTO endpointrole (idendpoint, idrol)
+SELECT e.id, r.id FROM endpoint e
+JOIN rol r ON r.codigo IN ('ADMIN', 'COORDINADOR', 'PROFESIONAL', 'REVISOR', 'USUARIO')
+WHERE e.path = '/solicitudes/acompanamiento/{id}/evidencias' AND e.http_method = 'POST'
 ON CONFLICT (idendpoint, idrol) DO NOTHING;
 
 -- El profesional puede registrar contactos, sin obtener permisos de reparto.

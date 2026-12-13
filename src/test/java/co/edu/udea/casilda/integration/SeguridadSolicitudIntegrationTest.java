@@ -215,7 +215,7 @@ class SeguridadSolicitudIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", bearer(CENTRAL)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$[0].nombre").value("soporte.pdf"))
-                .andExpect(jsonPath("$[0].tamano").value(PDF.length))
+                .andExpect(jsonPath("$[0].tamanoBytes").value(PDF.length))
                 .andReturn().getResponse().getContentAsString();
         final long idEvidencia = objectMapper.readTree(cuerpo).get(0).get("id").asLong();
 
@@ -225,14 +225,15 @@ class SeguridadSolicitudIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(multipart("/solicitudes/acompanamiento/{id}/evidencias", id)
                         .file(new MockMultipartFile("archivos", "audio.mp3", "audio/mpeg", new byte[]{1, 2, 3}))
                         .header("Authorization", bearer(CENTRAL)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.validationErrors.archivos").exists());
+                .andExpect(status().isBadRequest());
 
-        mockMvc.perform(get("/solicitudes/acompanamiento/{id}/evidencias/{e}", id, idEvidencia).header("Authorization", bearer(ADMIN)))
+        mockMvc.perform(get("/solicitudes/acompanamiento/{id}/evidencias/{e}/descarga", id, idEvidencia).header("Authorization", bearer(ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(content().bytes(PDF));
-        mockMvc.perform(get("/solicitudes/acompanamiento/{id}", id).header("Authorization", bearer(ADMIN)))
-                .andExpect(jsonPath("$.evidencias[0].nombre").value("soporte.pdf"));
+        mockMvc.perform(get("/solicitudes/acompanamiento/{id}/evidencias", id).header("Authorization", bearer(ADMIN)))
+                .andExpect(jsonPath("$[0].nombre").value("soporte.pdf"));
+        mockMvc.perform(get("/solicitudes/acompanamiento/{id}/evidencias", id).header("Authorization", bearer(CENTRAL)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
