@@ -29,13 +29,16 @@ public class EvidenciaAtencionAlmaService {
     @Transactional
     public JsonNode adjuntar(String codigo, List<MultipartFile> archivos, Authentication auth) {
         AtencionAlmaAph atencion = editable(codigo, auth);
-        if (archivos == null || archivos.size() != 1 || evidencias.findByAtencionId(atencion.getId()).isPresent()) {
+        if (archivos == null || archivos.size() != 1) {
             throw atenciones.validacion(Map.of("evidencias", "La atención admite un único archivo PDF."));
         }
         MultipartFile archivo = archivos.getFirst();
         if (archivo.getSize() > 10L * 1024 * 1024) {
             throw new AtencionAlmaException(HttpStatus.PAYLOAD_TOO_LARGE, "EVIDENCIA_DEMASIADO_GRANDE",
                     "El archivo no puede superar 10 MB.", Map.of());
+        }
+        if (evidencias.findByAtencionId(atencion.getId()).isPresent()) {
+            throw atenciones.validacion(Map.of("evidencias", "La atención admite un único archivo PDF."));
         }
         if (!"application/pdf".equalsIgnoreCase(archivo.getContentType())) {
             throw atenciones.validacion(Map.of("evidencias", "Seleccione un archivo PDF."));

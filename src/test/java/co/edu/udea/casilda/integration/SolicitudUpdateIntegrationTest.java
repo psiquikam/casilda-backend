@@ -39,6 +39,7 @@ class SolicitudUpdateIntegrationTest extends IntegrationTestBase {
                 (1, 'Programada'), (2, 'Cancelada'), (3, 'Reprogramada'),
                 (4, 'Atendida'), (5, 'Inasistencia') ON CONFLICT (id) DO NOTHING
                 """);
+        jdbc.update("UPDATE cita SET idestadocita = 2, fecha = '1900-01-01'");
         jdbc.update("""
                 INSERT INTO cita (id, idsolicitudatencion, idestadocita, fecha)
                 VALUES (501, 100, 1, '2026-03-01'), (502, 100, 3, '2026-02-01'),
@@ -58,6 +59,7 @@ class SolicitudUpdateIntegrationTest extends IntegrationTestBase {
     @Test
     @Transactional
     void ordenaRepartoAntesDePaginar() {
+        jdbc.update("UPDATE solicitudatencion SET idestadosolicitud = 2, fechacreacion = '1900-01-01' WHERE id <> 100");
         jdbc.update("DELETE FROM asignacion WHERE idsolicitudatencion = 100");
         jdbc.update("UPDATE solicitudatencion SET idestadosolicitud = 1, fechacreacion = '2026-01-01' WHERE id = 100");
         jdbc.update("""
