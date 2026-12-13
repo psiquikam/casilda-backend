@@ -65,7 +65,9 @@ public class DerivacionInternaAlmaService {
         }
         Instant ahora = Instant.now();
         JsonNode consentimiento = datos.get("consentimiento");
-        if ((!peligro && !sinDerivacion) || (consentimiento != null && !consentimiento.isNull())) {
+        // APH no captura consentimiento informado: solo se exige en los demás contextos. Si viene, se valida.
+        boolean contextoAph = "ATENCION_APH".equals(datos.path("tipoContexto").asText(null));
+        if ((!contextoAph && !peligro && !sinDerivacion) || (consentimiento != null && !consentimiento.isNull())) {
             atencionService.validarConsentimiento(consentimiento, ahora, false);
         }
         DerivacionInternaAlma derivacion = new DerivacionInternaAlma();

@@ -202,14 +202,17 @@ public class AtencionAlmaService {
         }
         validarTelefonoParaGestion(atencion);
         Instant ahora = Instant.now();
-        ObjectNode consentimiento = validarConsentimiento(datos.get("consentimiento"), ahora);
-        String medio = consentimiento.path("medio").asText();
-        String versionTexto = consentimiento.path("versionTexto").asText();
-        Instant fechaConsentimiento = OffsetDateTime.parse(consentimiento.path("fechaRegistro").asText()).toInstant();
-        atencion.setConsentimientoMedio(medio);
-        atencion.setConsentimientoFecha(fechaConsentimiento);
-        atencion.setConsentimientoVersion(versionTexto);
-        atencion.setConsentimientoRecibido(ahora);
+        // APH no captura el consentimiento informado: lo recoge Psicología en el primer contacto.
+        // Si el cliente lo envía de todos modos, se valida y se conserva.
+        JsonNode consentimientoEnviado = datos.get("consentimiento");
+        if (consentimientoEnviado != null && !consentimientoEnviado.isNull()) {
+            ObjectNode consentimiento = validarConsentimiento(consentimientoEnviado, ahora);
+            atencion.setConsentimientoMedio(consentimiento.path("medio").asText());
+            atencion.setConsentimientoFecha(
+                    OffsetDateTime.parse(consentimiento.path("fechaRegistro").asText()).toInstant());
+            atencion.setConsentimientoVersion(consentimiento.path("versionTexto").asText());
+            atencion.setConsentimientoRecibido(ahora);
+        }
         atencion.setFechaDerivacion(ahora);
         atencion.setEstado("PENDIENTE_PSICOLOGIA");
         atencion.setVersion(atencion.getVersion() + 1);
@@ -581,16 +584,20 @@ public class AtencionAlmaService {
             omision.put("peligroInminente", Boolean.TRUE.equals(atencion.getPeligroInminenteOmisionTriaje()));
             omision.put("justificacion", atencion.getJustificacionOmisionTriaje());
         }
-        if (atencion.getFechaDerivacion() == null) {
+        if (atencion.getFechaDerivacion() == null || atencion.getConsentimientoFecha() == null) {
+            // Sin consentimiento (APH ya no lo captura) la atención derivada responde `consentimiento: null`.
             salida.putNull("consentimiento");
-            salida.putNull("fechaDerivacion");
-            salida.putNull("sla");
         } else {
             ObjectNode consentimiento = salida.putObject("consentimiento");
             consentimiento.put("otorgado", true);
             consentimiento.put("medio", atencion.getConsentimientoMedio());
             consentimiento.put("fechaRegistro", atencion.getConsentimientoFecha().toString());
             consentimiento.put("versionTexto", atencion.getConsentimientoVersion());
+        }
+        if (atencion.getFechaDerivacion() == null) {
+            salida.putNull("fechaDerivacion");
+            salida.putNull("sla");
+        } else {
             salida.put("fechaDerivacion", atencion.getFechaDerivacion().toString());
             salida.set("sla", objectMapper.valueToTree(SlaPsicologia.calcular(
                     atencion.getTriaje(), atencion.getFechaDerivacion(), Instant.now())));
