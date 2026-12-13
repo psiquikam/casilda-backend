@@ -32,6 +32,7 @@ class SolicitudDiscapacidadesTest {
     @Mock private SolicitudAtencionRepository solicitudes;
     @Mock private PresuntoAgresorRepository agresores;
     @Mock private UsuarioRepository usuarios;
+    @Mock private CamposSpybSolicitud camposSpyb;
     @InjectMocks private SolicitudAcompanamientoService service;
 
     @AfterEach

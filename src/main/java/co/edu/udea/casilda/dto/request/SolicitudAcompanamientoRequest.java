@@ -4,6 +4,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -26,6 +27,17 @@ public class SolicitudAcompanamientoRequest {
     private String observacionesTelefono;
 
     private String observacionesCorreo;
+
+    /** Solo con medio Virtual. En edición, si no viene se conserva lo guardado. */
+    @Pattern(regexp = "CORREO|WHATSAPP", message = "Indique si llegó por correo o por WhatsApp.")
+    private String canalVirtual;
+
+    @Email(message = "Verifique que el correo tenga el formato nombre@dominio.com.")
+    @Size(max = 150, message = "El correo no puede superar 150 caracteres.")
+    private String contactoVirtualCorreo;
+
+    @Pattern(regexp = "^[0-9]{7,12}$", message = "Escriba solo números (de 7 a 12 dígitos).")
+    private String contactoVirtualTelefono;
 
     @NotNull(message = "Los datos del solicitante son obligatorios")
     @Valid

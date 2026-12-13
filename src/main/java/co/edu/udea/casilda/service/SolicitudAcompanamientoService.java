@@ -92,6 +92,7 @@ public class SolicitudAcompanamientoService {
     private final PresuntoAgresorRepository presuntoAgresorRepository;
     private final VinculoUdeARepository vinculoUdeARepository;
     private final VinculoAgresorVictimaRepository vinculoAgresorVictimaRepository;
+    private final CamposSpybSolicitud camposSpyb;
     private final EvidenciaSolicitudRepository evidenciaSolicitudRepository;
     private final ReporteEvidenciaStorageService evidenciaStorageService;
 
@@ -104,6 +105,9 @@ public class SolicitudAcompanamientoService {
 
         // Validar tipo de solicitud
         TipoSolicitud.fromId(request.getTipoSolicitudId());
+        MedioSolicitud medio = request.getMedioSolicitudId() == null ? null
+                : medioSolicitudRepository.findById(request.getMedioSolicitudId()).orElse(null);
+        camposSpyb.validarCreacion(request, medio);
 
         // Paso 1: Obtener/crear solicitante
         Persona solicitante = buscarOCrearPersona(request.getDatosSolicitante());
@@ -116,11 +120,14 @@ public class SolicitudAcompanamientoService {
 
         // Paso 3: Crear SolicitudAtencion
         SolicitudAtencion solicitud = crearSolicitudAtencion(remision, solicitante, request);
+        camposSpyb.registrarOrigen(solicitud);
 
         log.info("Solicitud creada exitosamente con ID: {}", solicitud.getId());
 
         // Retornar solo datos de la solicitud, sin datos de caso
-        return buildResponse(solicitud, remision);
+        SolicitudAcompanamientoResponse response = buildResponse(solicitud, remision);
+        camposSpyb.completarDetalle(response, solicitud);
+        return response;
     }
 
     /**
@@ -141,6 +148,7 @@ public class SolicitudAcompanamientoService {
         if (!SolicitudAcceso.soloPropias()) {
             response.setDiscapacidades(mapearDiscapacidades(persona));
         }
+        camposSpyb.completarDetalle(response, solicitud);
         return response;
     }
 
@@ -435,8 +443,11 @@ public class SolicitudAcompanamientoService {
         remision.setUsuarioCreacion(usuarioAutenticado);
         remision.setUsuarioActualizacion(usuarioAutenticado);
 
-        remision.setCargo(cargoRepository.findById(datos.getCargoId())
-                .orElseThrow(() -> new ResourceNotFoundException("Cargo no encontrado con ID: " + datos.getCargoId())));
+        if (datos.getCargoId() != null) {
+            remision.setCargo(cargoRepository.findById(datos.getCargoId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Cargo no encontrado con ID: " + datos.getCargoId())));
+        }
+        camposSpyb.aplicarRemitente(remision, datos);
 
         if (datos.getUnidadAdministrativaId() != null) {
             remision.setUnidadAdministrativa(unidadAdministrativaRepository.findById(datos.getUnidadAdministrativaId())
@@ -457,6 +468,35 @@ public class SolicitudAcompanamientoService {
         }
 
         return remisionRepository.save(remision);
+    }
+
+    /**
+     * Radica en la bandeja de reparto del Equipo de Atención la solicitud que pide SPyB con {@code crear-caso}.
+     * Es directa y sin medio: no hay remitente ni canal que registrar. El caso lo abre el Equipo de Atención por el
+     * flujo normal (cita atendida → caso), porque un caso exige una cita. Marca el origen SPyB desde la sesión.
+     * La víctima se busca por documento y solo se crea si no existe, con el contacto que capturó Seguridad.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public SolicitudAtencion crearDesdeSeguridad(DatosSolicitanteRequest victima, String descripcionHechos,
+            String lugarOcurrencia, String agresorIdentificacion, String agresorNombre) {
+        Persona solicitante = buscarOCrearPersona(victima);
+        SolicitudAtencion solicitud = new SolicitudAtencion();
+        Usuario usuario = obtenerUsuarioAutenticado();
+        solicitud.setSolicitante(solicitante);
+        solicitud.setUsuarioCreacion(usuario);
+        solicitud.setUsuarioActualizacion(usuario);
+        solicitud.setTipoSolicitud(tipoSolicitudRepository.findById(TipoSolicitud.DIRECTA.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("TipoSolicitud directa no encontrado")));
+        solicitud.setEstadoSolicitud(estadoSolicitudRepository.findById(EstadoSolicitud.SIN_ASIGNAR.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "EstadoSolicitud no encontrado con ID: " + EstadoSolicitud.SIN_ASIGNAR.getId())));
+        solicitud.setDescripcionHechos(descripcionHechos);
+        solicitud.setLugarOcurrencia(normalizarTextoOpcional(lugarOcurrencia));
+        SolicitudAtencion guardada = solicitudAtencionRepository.save(solicitud);
+        guardarPresuntoAgresor(guardada, agresorIdentificacion, agresorNombre, null, null, null, null, null, null);
+        camposSpyb.registrarOrigen(guardada);
+        log.info("Solicitud {} radicada desde un registro de seguridad", guardada.getId());
+        return guardada;
     }
 
     /**
@@ -498,6 +538,7 @@ public class SolicitudAcompanamientoService {
 
         solicitud.setObservacionesTelefono(request.getObservacionesTelefono());
         solicitud.setObservacionesCorreo(request.getObservacionesCorreo());
+        camposSpyb.aplicarCanal(solicitud, request);
         solicitud.setDescripcionHechos(request.getDescripcionHechos().trim());
         solicitud.setLugarOcurrencia(normalizarTextoOpcional(request.getLugarOcurrencia()));
 
@@ -878,6 +919,7 @@ public class SolicitudAcompanamientoService {
         } else {
             solicitud.setMedioSolicitud(null);
         }
+        camposSpyb.actualizarCanal(solicitud, req);
 
         Remision remision = solicitud.getRemision();
         if (remision != null) {

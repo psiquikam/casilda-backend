@@ -497,6 +497,72 @@ Endpoints protegidos, disponibles para los roles `ADMIN` y `GESTOR_CONTENIDO`:
 - `GET /seguimiento/{codigoCaso}`
 - `GET /dashboard/revisor`
 
+### Seguridad a Personas y Bienes (SPyB)
+
+Módulo independiente de `Caso`: una actuación de seguridad puede cerrarse sin generar caso y, si se
+vincula, solo guarda la referencia. Todas sus entidades extienden `Auditable` (quién y cuándo) y cada
+acción queda en `eventoseguridad`, un historial que solo admite inserciones. Los catálogos SPyB son
+enums que viajan como código (`NOVEDAD`, `VICTIMA`...) junto con su nombre legible.
+
+Registros (fases F1 y F2):
+
+- `POST /seguridad/registros` — consecutivo `SPB-AAAA-NNNNN`; quien registra sale de la sesión.
+- `GET /seguridad/registros?pestana=&propios=&page=&size=` — respuesta `{ items, total, page, size }`.
+  Pestañas: `TODOS`, `NUEVOS`, `REVISION`, `PENDIENTE_VINCULACION`, `CERRADOS`.
+- `GET /seguridad/registros/{id}`
+- `POST /seguridad/registros/{id}/evidencias` — `multipart/form-data`, parte `archivos`; máximo 5 por registro.
+- `GET /seguridad/registros/{id}/evidencias/{idEvidencia}` — la descarga queda en el historial.
+
+Analista, coordinación y ADMIN ven todas las actuaciones; la Central (`SPB_CENTRAL`), solo las suyas.
+Una actuación ajena responde `404`.
+
+Solicitudes de acompañamiento desde SPyB (fase F3):
+
+- `POST /solicitudes/acompanamiento` acepta `canalVirtual` (`CORREO`|`WHATSAPP`), `contactoVirtualCorreo` y
+  `contactoVirtualTelefono`, solo con medio Virtual. Desde SPyB el canal es obligatorio; el Equipo de
+  Atención puede seguir enviando Virtual sin canal. Un `PUT` sin estos campos conserva lo guardado y, si el
+  medio deja de ser Virtual, se limpian. Solo se devuelven en el detalle (`GET .../{id}`), no en listados.
+- El remitente admite `vinculoRolInstitucional` (con `vinculoRolInstitucionalOtro` si es `OTRO`),
+  `relacionesConLaSituacion[]`, `correo` y `telefono`. `cargoId` es opcional: se exige el cargo o el
+  vínculo. Desde SPyB se exige al menos un correo o un teléfono.
+- El origen (`SPYB` o `EQUIPO_ATENCION`) y `registradaPor` salen del rol de la sesión, nunca del cuerpo.
+- Los roles SPyB pueden adjuntar evidencias con `POST /solicitudes/acompanamiento/{id}/evidencias`
+  (implementado en `EvidenciaSolicitudController`), solo a las solicitudes que radicaron.
+- `GET /seguridad/solicitudes-acompanamiento?asignada=` y `PATCH .../{id}/asignacion`: bandeja SPyB con
+  datos mínimos y responsable operativo de Seguridad (Central o analista). No cambia el reparto del
+  Equipo de Atención.
+- Los roles SPyB no reciben `GET /solicitudes/**`. Su búsqueda en `GET /personas/**` queda en
+  `eventoseguridad` y tiene límite por usuario (`app.seguridad.consulta-personas.limite`, 30 por minuto
+  por defecto; responde `429`).
+
+Gestión del analista (fase F4):
+
+- `GET /seguridad/analista/conteos` y `GET /seguridad/analista/bandeja?pestana=` (analista, coordinación,
+  ADMIN). Acompañamientos, cámaras, remisiones y UAD cuentan 0 hasta las fases F5 a F7.
+- `GET /seguridad/casos/sugerencias-vinculacion?numeroDocumento=`: casos con ese documento, sin datos del
+  expediente. La consulta queda en el historial.
+- Cada consulta de `GET /seguridad/registros/{id}` queda en el historial. Cuando el analista abre un registro
+  `NUEVO`, pasa a `EN_REVISION`, o a `PENDIENTE_VINCULACION` si el documento coincide con algún caso. También
+  pasa a revisión con la primera observación del analista.
+- `POST /seguridad/registros/{id}/observaciones` (analista y Central): acumulativas e inmutables; el origen
+  sale de la sesión.
+- Solo el analista, y solo sobre registros abiertos (`NUEVO`, `EN_REVISION`, `PENDIENTE_VINCULACION`):
+  `vincular-caso`, `declarar-independiente`, `solicitar-subsanacion` y `crear-caso`. Un registro ya decidido
+  responde `409`, igual que una edición simultánea.
+- `crear-caso` guarda la clasificación y radica una solicitud directa con origen SPyB en la bandeja de reparto
+  del Equipo de Atención (un caso exige cita atendida). El registro queda en `CASO_SOLICITADO` con
+  `idSolicitud`; `idCaso` aparece cuando ese equipo abre el caso. La víctima debe tener tipo y número de
+  documento; si no existe en CASILDA, se crea con su contacto.
+
+Despliegue:
+
+1. Desplegar el WAR e iniciar la aplicación para que Hibernate cree las tablas del módulo.
+2. Ejecutar `database/update_spyb_registros.sql`, `database/update_spyb_solicitudes.sql` y
+   `database/update_spyb_gestion.sql` (idempotentes).
+   Crean los roles `SPB_CENTRAL`, `SPB_ANALISTA` y `SPB_COORDINACION` si faltan, registran las rutas y sus
+   permisos y vuelven opcional `remision.idcargo` (Hibernate no quita un `NOT NULL`).
+3. Asignar los roles a los usuarios con `usuariorol` (ver `docs/GUIA_CREACION_ROLES.md`).
+
 ## Scripts SQL útiles
 
 - `docs/GUIA_CREACION_ROLES.md` (tutorial DB-only para crear roles, permisos y usuarios)

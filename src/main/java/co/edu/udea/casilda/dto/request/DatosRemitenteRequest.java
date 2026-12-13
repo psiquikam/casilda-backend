@@ -2,11 +2,14 @@ package co.edu.udea.casilda.dto.request;
 
 import jakarta.persistence.Column;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+
+import java.util.List;
 
 /**
  * DTO para capturar datos del remitente (solicitudes indirectas)
@@ -35,8 +38,27 @@ public class DatosRemitenteRequest {
 
     private Integer tipoDocumentoId;
 
-    @NotNull(message = "El cargo del remitente es obligatorio")
+    /** Opcional desde el 4/12/2026: se exige este o {@link #vinculoRolInstitucional}. */
     private Integer cargoId;
+
+    @Pattern(regexp = "ESTUDIANTE|DOCENTE|PERSONAL_ADMINISTRATIVO|DIRECTIVO|CONTRATISTA|EGRESADO|VIGILANCIA_SEGURIDAD|PROFESIONAL_BIENESTAR|OTRO",
+            message = "Seleccione un vínculo o rol institucional válido.")
+    private String vinculoRolInstitucional;
+
+    @Size(max = 150, message = "El vínculo no puede superar 150 caracteres.")
+    private String vinculoRolInstitucionalOtro;
+
+    @Size(max = 5, message = "Seleccione máximo 5 relaciones.")
+    private List<@Pattern(regexp = "EN_NOMBRE_AFECTADA|TESTIGO|CONOCIMIENTO_HECHOS|FUNCIONES_INSTITUCIONALES|SOLICITUD_AFECTADA",
+            message = "Seleccione una relación válida.") String> relacionesConLaSituacion;
+
+    /** Contacto de quien reporta: desde SPyB se exige al menos uno de los dos. */
+    @Email(message = "Verifique que el correo tenga el formato nombre@dominio.com.")
+    @Size(max = 150, message = "El correo no puede superar 150 caracteres.")
+    private String correo;
+
+    @Pattern(regexp = "^[0-9]{7,12}$", message = "Escriba solo números (de 7 a 12 dígitos).")
+    private String telefono;
 
     private Integer campusId;
 

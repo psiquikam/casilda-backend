@@ -56,7 +56,8 @@ class EvidenciaAtencionAlmaIntegrationTest extends IntegrationTestBase {
         MockMultipartFile falso = new MockMultipartFile("evidencias", "falso.pdf", "application/pdf", "no pdf".getBytes());
         MockMultipartFile png = new MockMultipartFile("evidencias", "imagen.png", "image/png", new byte[]{1, 2});
 
-        subir(id, admin, grande).andExpect(status().isBadRequest());
+        subir(id, admin, grande).andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.codigo").value("EVIDENCIA_DEMASIADO_GRANDE"));
         subir(id, admin, falso).andExpect(status().isBadRequest());
         subir(id, admin, png).andExpect(status().isBadRequest());
         mockMvc.perform(multipart("/alma/atenciones-aph/{id}/evidencias", id).file(pdf).file(pdf)

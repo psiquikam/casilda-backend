@@ -153,6 +153,77 @@ class MigracionesModulosIntegrationTest {
     }
 
     @Test
+    void migracionSpybCreaRolesYPermisosSinDuplicar() {
+        jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('endpoint', 'id'), (SELECT MAX(id) FROM endpoint), true)",
+                Long.class);
+        ResourceDatabasePopulator spyb =
+                new ResourceDatabasePopulator(new FileSystemResource("database/update_spyb_registros.sql"));
+
+        for (int i = 0; i < 2; i++) {
+            spyb.execute(dataSource);
+            for (String rol : List.of("SPB_CENTRAL", "SPB_ANALISTA", "SPB_COORDINACION")) {
+                assertEquals(1, contar("SELECT COUNT(*) FROM rol WHERE codigo = '" + rol + "' AND activo"));
+                assertEquals(1, permisos("/seguridad/registros", "POST", rol));
+                assertEquals(1, permisos("/seguridad/registros/{id}/evidencias/{idEvidencia}", "GET", rol));
+                assertEquals(1, permisos("/maestros/**", "GET", rol));
+            }
+            assertEquals(1, permisos("/seguridad/registros/{id}", "GET", "ADMIN"));
+            assertEquals(0, permisos("/seguridad/registros", "GET", "PROFESIONAL"));
+            assertEquals(5, contar("SELECT COUNT(*) FROM endpoint WHERE path LIKE '/seguridad/registros%'"));
+        }
+    }
+
+    @Test
+    void migracionSpybSolicitudesVuelveOpcionalElCargoYDaPermisosSinListados() {
+        jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('endpoint', 'id'), (SELECT MAX(id) FROM endpoint), true)",
+                Long.class);
+        jdbc.execute("ALTER TABLE remision ALTER COLUMN idcargo SET NOT NULL");
+        ResourceDatabasePopulator spyb =
+                new ResourceDatabasePopulator(new FileSystemResource("database/update_spyb_solicitudes.sql"));
+
+        for (int i = 0; i < 2; i++) {
+            spyb.execute(dataSource);
+            assertEquals("YES", jdbc.queryForObject("""
+                    SELECT is_nullable FROM information_schema.columns
+                    WHERE table_schema = current_schema() AND table_name = 'remision' AND column_name = 'idcargo'
+                    """, String.class));
+            for (String rol : List.of("SPB_CENTRAL", "SPB_ANALISTA", "SPB_COORDINACION")) {
+                assertEquals(1, permisos("/solicitudes/acompanamiento", "POST", rol));
+                assertEquals(1, permisos("/solicitudes/acompanamiento/{id}/evidencias", "POST", rol));
+                assertEquals(1, permisos("/personas/**", "GET", rol));
+                assertEquals(1, permisos("/seguridad/solicitudes-acompanamiento", "GET", rol));
+                assertEquals(0, permisos("/solicitudes/**", "GET", rol));
+            }
+            assertEquals(1, permisos("/seguridad/solicitudes-acompanamiento/{id}/asignacion", "PATCH", "SPB_CENTRAL"));
+            assertEquals(1, permisos("/seguridad/solicitudes-acompanamiento/{id}/asignacion", "PATCH", "SPB_ANALISTA"));
+            assertEquals(0, permisos("/seguridad/solicitudes-acompanamiento/{id}/asignacion", "PATCH", "SPB_COORDINACION"));
+            assertEquals(1, contar("SELECT COUNT(*) FROM rol WHERE codigo = 'SPB_CENTRAL'"));
+        }
+    }
+
+    @Test
+    void migracionSpybGestionDejaLasDecisionesSoloAlAnalista() {
+        jdbc.queryForObject("SELECT setval(pg_get_serial_sequence('endpoint', 'id'), (SELECT MAX(id) FROM endpoint), true)",
+                Long.class);
+        ResourceDatabasePopulator spyb =
+                new ResourceDatabasePopulator(new FileSystemResource("database/update_spyb_gestion.sql"));
+        for (int i = 0; i < 2; i++) {
+            spyb.execute(dataSource);
+            for (String rol : List.of("SPB_ANALISTA", "SPB_COORDINACION", "ADMIN")) {
+                assertEquals(1, permisos("/seguridad/analista/bandeja", "GET", rol));
+                assertEquals(1, permisos("/seguridad/casos/sugerencias-vinculacion", "GET", rol));
+            }
+            assertEquals(1, permisos("/seguridad/registros/{id}/observaciones", "POST", "SPB_CENTRAL"));
+            for (String ruta : List.of("vincular-caso", "declarar-independiente", "solicitar-subsanacion", "crear-caso")) {
+                assertEquals(1, permisos("/seguridad/registros/{id}/" + ruta, "POST", "SPB_ANALISTA"));
+                assertEquals(0, permisos("/seguridad/registros/{id}/" + ruta, "POST", "SPB_CENTRAL"));
+                assertEquals(0, permisos("/seguridad/registros/{id}/" + ruta, "POST", "SPB_COORDINACION"));
+            }
+            assertEquals(0, permisos("/seguridad/analista/bandeja", "GET", "SPB_CENTRAL"));
+        }
+    }
+
+    @Test
     void migracionAgregaIndicadorDePeligroYConservaElValorDeAtencionesPrevias() {
         jdbc.execute("ALTER TABLE atencionalmaaph DROP COLUMN IF EXISTS peligroinminenteomisiontriaje");
         jdbc.update("""
