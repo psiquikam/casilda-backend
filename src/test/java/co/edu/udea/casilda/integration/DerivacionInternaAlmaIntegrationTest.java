@@ -282,13 +282,13 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
 
     @Test
     @Transactional
-    void validaConsentimientoDestinoContextoYEstado() throws Exception {
+    void noExigeConsentimientoEnAphYValidaDestinoContextoYEstado() throws Exception {
         String auth = bearer("derivacion9701@example.edu.co");
         String atencion = crearAtencion(auth);
         for (String destino : new String[]{"EA", "SPYB"}) {
             mockMvc.perform(post("/alma/derivaciones/internas").header("Authorization", auth)
                             .contentType(APPLICATION_JSON).content(solicitud(atencion, destino, false, "null")))
-                    .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.codigo").value("CONSENTIMIENTO_REQUERIDO"));
+                    .andExpect(status().isCreated()).andExpect(jsonPath("$.consentimiento").doesNotExist());
         }
         mockMvc.perform(post("/alma/derivaciones/internas").header("Authorization", auth)
                         .contentType(APPLICATION_JSON).content(solicitud(atencion, "EA", true, "null")))

@@ -268,10 +268,10 @@ Las columnas y permisos de este flujo quedan incluidos en
 
 La derivación a Psicología y la consulta de su bandeja usan
 `POST /alma/atenciones-aph/{idAtencion}/derivaciones/psicologia` y
-`GET /alma/bandeja/psicologia`. La derivación exige triaje y consentimiento con una versión
-activa del catálogo `textos-consentimiento`; no se incluye texto oficial en este cambio.
-En producción requiere el texto oficial; en QA se admite texto de prueba rotulado como
-no oficial. El SLA se calcula desde la recepción en el servidor.
+`GET /alma/bandeja/psicologia`. La derivación exige triaje. El consentimiento es opcional en APH
+(lo recoge Psicología en el primer contacto); si se envía, debe usar una versión activa
+del catálogo `textos-consentimiento` y queda guardado. Sin consentimiento, el detalle
+responde `consentimiento: null`. El SLA se calcula desde la recepción en el servidor.
 Para recontacto se usa la persona resuelta por el módulo vigente y los estados «Abierto activo»
 y «Abierto en transición». El primer bloque de bandeja es de consulta: toma, intentos,
 resolución de recontactos y primer contacto aún no están implementados.
@@ -328,8 +328,8 @@ no se notifican ni entregan automáticamente a la dependencia. Se devuelve
 `estado: REGISTRADA`, `fechaRegistro` y `fechaEnvio: null`; coordinar con el frontend
 antes de habilitar el flujo, pues el contrato original esperaba `ENVIADA`.
 Los demás roles no reciben derivaciones en el detalle. Los casos y el acceso de
-Psicología quedan pendientes. Se requiere consentimiento salvo peligro inminente
-hacia `SPYB`; la versión del texto es opcional, pero si se envía debe estar activa.
+Psicología quedan pendientes. En contexto `ATENCION_APH` no se exige consentimiento; en los demás
+contextos se requiere salvo peligro inminente hacia `SPYB`. Si se envía, se valida: la versión del texto es opcional, pero si se envía debe estar activa.
 Sin versión no se puede acreditar qué texto se aceptó.
 Los permisos de derivaciones internas quedan incluidos en
 `database/migration_alma_aph.sql`.

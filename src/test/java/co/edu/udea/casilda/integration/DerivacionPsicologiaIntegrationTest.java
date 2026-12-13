@@ -109,7 +109,7 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
 
     @Test
     @Transactional
-    void exigeConsentimientoOficialYTriajeAntesDeDerivar() throws Exception {
+    void exigeTriajeYValidaElConsentimientoSoloSiSeEnvia() throws Exception {
         String auth = bearer("derivar@example.edu.co");
         String borrador = crear(auth, null);
         mockMvc.perform(post("/alma/atenciones-aph/{id}/derivaciones/psicologia", borrador)
@@ -117,9 +117,6 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
                         .content("{\"version\":1,\"consentimiento\":" + CONSENTIMIENTO + "}"))
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.codigo").value("TRIAJE_REQUERIDO"));
         String id = crear(auth, "MEDIO");
-        mockMvc.perform(post("/alma/atenciones-aph/{id}/derivaciones/psicologia", id)
-                        .header("Authorization", auth).contentType(APPLICATION_JSON).content("{\"version\":2}"))
-                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.codigo").value("CONSENTIMIENTO_REQUERIDO"));
         mockMvc.perform(post("/alma/atenciones-aph/{id}/derivaciones/psicologia", id)
                         .header("Authorization", auth).contentType(APPLICATION_JSON)
                         .content("{\"version\":2,\"consentimiento\":" + CONSENTIMIENTO + "}"))
@@ -130,6 +127,23 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isForbidden());
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM atencionalmaaph WHERE estado='PENDIENTE_PSICOLOGIA'",
                 Integer.class));
+    }
+
+    @Test
+    @Transactional
+    void derivaSinConsentimientoYLaAtencionRespondeConConsentimientoNulo() throws Exception {
+        String auth = bearer("derivar@example.edu.co");
+        String id = crear(auth, "MEDIO");
+        mockMvc.perform(post("/alma/atenciones-aph/{id}/derivaciones/psicologia", id)
+                        .header("Authorization", auth).contentType(APPLICATION_JSON).content("{\"version\":2}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.estado").value("PENDIENTE_PSICOLOGIA"));
+        mockMvc.perform(get("/alma/atenciones-aph/{id}", id).header("Authorization", auth))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("PENDIENTE_PSICOLOGIA"))
+                .andExpect(jsonPath("$.consentimiento").doesNotExist())
+                .andExpect(jsonPath("$.fechaDerivacion").exists()).andExpect(jsonPath("$.sla").exists());
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT count(*) FROM atencionalmaaph WHERE codigo=? AND consentimientofecha IS NULL AND consentimientomedio IS NULL",
+                Integer.class, id));
     }
 
     @Test

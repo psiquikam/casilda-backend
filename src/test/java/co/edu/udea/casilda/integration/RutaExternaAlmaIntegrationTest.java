@@ -244,12 +244,12 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
 
     @Test
     @Transactional
-    void exigeConsentimientoSalvoEmergenciaLinea123YValidaDatos() throws Exception {
+    void noExigeConsentimientoEnAphYValidaDatos() throws Exception {
         String auth = bearer("rutas9601@example.edu.co");
         String atencion = crearAtencion(auth);
         mockMvc.perform(post("/alma/rutas-externas").header("Authorization", auth).contentType(APPLICATION_JSON)
                         .content(solicitud(atencion, "FISCALIA", "null", false)))
-                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.codigo").value("CONSENTIMIENTO_REQUERIDO"));
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.consentimiento").doesNotExist());
         mockMvc.perform(post("/alma/rutas-externas").header("Authorization", auth).contentType(APPLICATION_JSON)
                         .content(solicitud(atencion, "FISCALIA", "null", true)))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detalles.peligroInminente").exists());
@@ -287,8 +287,7 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(post("/alma/rutas-externas").header("Authorization", auth)
                         .contentType(APPLICATION_JSON)
                         .content(solicitud(atencion, "LINEA_123_AGENCIA_MUJER", "null", false)))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.codigo").value("CONSENTIMIENTO_REQUERIDO"));
+                .andExpect(status().isCreated());
     }
 
     @Test
