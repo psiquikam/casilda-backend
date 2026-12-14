@@ -88,7 +88,7 @@ class AuthRegistrationTest {
             return usuario;
         });
 
-        var response = authService.registrar(request);
+        var response = authService.registrar(request, "203.0.113.7");
 
         ArgumentCaptor<Usuario> usuarioCaptor = ArgumentCaptor.forClass(Usuario.class);
         verify(usuarioRepository).save(usuarioCaptor.capture());
@@ -98,6 +98,9 @@ class AuthRegistrationTest {
         assertEquals("encoded-password", usuario.getPassword());
         assertTrue(usuario.getHabeasData());
         assertNotNull(usuario.getFechaHabeasData());
+        // HU-09: la aceptación guarda desde dónde y qué versión de los términos se aceptó.
+        assertEquals("203.0.113.7", usuario.getIpHabeasData());
+        assertEquals(AuthService.VERSION_TERMINOS, usuario.getVersionHabeasData());
         assertEquals(34L, response.getUsuarioId());
         verify(personaRepository, never()).save(any(Persona.class));
         verify(correoPersonaRepository, never()).save(any());

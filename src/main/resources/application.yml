@@ -45,6 +45,16 @@ server:
     context-path: /api/v1
 
 app:
+  # Correos a personas usuarias y funcionarias (HU-06 y HU-07). Todo apagado por defecto.
+  notificaciones:
+    habilitado: ${CASILDA_NOTIFICACIONES_HABILITADO:false}
+    remitente: ${CASILDA_NOTIFICACIONES_REMITENTE:}
+    reportes:
+      # Funcionarios que reciben el aviso de cada reporte nuevo, separados por coma.
+      destinatarios: ${CASILDA_NOTIFICACIONES_REPORTES_DESTINATARIOS:}
+    citas:
+      habilitado: ${CASILDA_NOTIFICACIONES_CITAS_HABILITADO:false}
+      intervalo-ms: ${CASILDA_NOTIFICACIONES_CITAS_INTERVALO_MS:600000}
   equipo-atencion:
     zona-horaria: ${CASILDA_EQUIPO_ATENCION_ZONA_HORARIA:America/Bogota}
   correo-reparto:

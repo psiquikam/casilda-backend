@@ -49,6 +49,10 @@ public class Cita extends Auditable {
     @JoinColumn(name = "idmotivoestadocita")
     private MotivoEstadoCita motivoEstadoCita;
 
+    /** Marca de HU-07: cuándo se envió el recordatorio de 24 h; {@code null} si aún no. Una cita reprogramada la reinicia. */
+    @Column(name = "recordatorio_enviado_en")
+    private LocalDateTime recordatorioEnviadoEn;
+
     @Column(name = "observaciones", length = 500)
     private String observaciones;
 
