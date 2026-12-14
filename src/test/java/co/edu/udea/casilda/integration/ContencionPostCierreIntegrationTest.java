@@ -35,15 +35,15 @@ class ContencionPostCierreIntegrationTest extends IntegrationTestBase {
         jdbc.update("""
                 INSERT INTO usuario (id,email,password,nombre,activo,fechacreacion,fechaactualizacion,idrol)
                 SELECT 8901,'contencion.aph@example.edu.co',u.password,'Técnico de prueba',true,CURRENT_TIMESTAMP,
-                       CURRENT_TIMESTAMP,r.id FROM usuario u JOIN rol r ON r.codigo='TECNICO_APH' WHERE u.id=1
+                       CURRENT_TIMESTAMP,r.id FROM usuario u JOIN rol r ON r.codigo='ALMA_APH' WHERE u.id=1
                 """);
-        jdbc.update("INSERT INTO usuariorol (idusuario,idrol) SELECT 8901,id FROM rol WHERE codigo='TECNICO_APH'");
+        jdbc.update("INSERT INTO usuariorol (idusuario,idrol) SELECT 8901,id FROM rol WHERE codigo='ALMA_APH'");
         jdbc.update("""
                 INSERT INTO usuario (id,email,password,nombre,activo,fechacreacion,fechaactualizacion,idrol)
                 SELECT 8902,'otro.aph@example.edu.co',u.password,'Otro técnico',true,CURRENT_TIMESTAMP,
-                       CURRENT_TIMESTAMP,r.id FROM usuario u JOIN rol r ON r.codigo='TECNICO_APH' WHERE u.id=1
+                       CURRENT_TIMESTAMP,r.id FROM usuario u JOIN rol r ON r.codigo='ALMA_APH' WHERE u.id=1
                 """);
-        jdbc.update("INSERT INTO usuariorol (idusuario,idrol) SELECT 8902,id FROM rol WHERE codigo='TECNICO_APH'");
+        jdbc.update("INSERT INTO usuariorol (idusuario,idrol) SELECT 8902,id FROM rol WHERE codigo='ALMA_APH'");
         jdbc.update("INSERT INTO cargo (id,nombre) VALUES (8901,'Psicóloga')");
         jdbc.update("""
                 INSERT INTO persona (id,primernombre,primerapellido,idtipoidentificacion,numerodocumento)
@@ -68,6 +68,7 @@ class ContencionPostCierreIntegrationTest extends IntegrationTestBase {
                 VALUES (8901,'CAS-CERRADO',8901,1,8901,8901,8901,CURRENT_TIMESTAMP),
                        (8902,'CAS-ABIERTO',8901,1,8901,8901,8902,CURRENT_TIMESTAMP)
                 """);
+        aplicarRolesLineaAlma(dataSource);
     }
 
     private String crearAtencion(String auth, String documento) throws Exception {
@@ -175,8 +176,8 @@ class ContencionPostCierreIntegrationTest extends IntegrationTestBase {
         String id = crearAtencion(tecnico, "100000002");
         String contenido = cuerpo(id, "CAS-CERRADO", "Una nota válida");
         mockMvc.perform(post("/alma/contenciones-post-cierre").contentType(APPLICATION_JSON).content(contenido))
-                .andExpect(status().isForbidden());
-        for (String email : new String[]{"admin@udea.edu.co", "revisor@udea.edu.co", "coordinador@udea.edu.co"}) {
+                .andExpect(status().isUnauthorized());
+        for (String email : new String[]{"revisor@udea.edu.co", "coordinador@udea.edu.co"}) {
             mockMvc.perform(post("/alma/contenciones-post-cierre").header("Authorization", bearer(email))
                             .contentType(APPLICATION_JSON).content(contenido))
                     .andExpect(status().isForbidden());
@@ -189,5 +190,9 @@ class ContencionPostCierreIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", bearer("otro.aph@example.edu.co"))
                         .contentType(APPLICATION_JSON).content(contenido))
                 .andExpect(status().isForbidden());
+        // ADMIN tiene acceso completo a Línea Alma, incluida la contención.
+        mockMvc.perform(post("/alma/contenciones-post-cierre").header("Authorization", bearer("admin@udea.edu.co"))
+                        .contentType(APPLICATION_JSON).content(contenido))
+                .andExpect(status().isCreated());
     }
 }

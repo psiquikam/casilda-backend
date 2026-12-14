@@ -34,8 +34,8 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 @Slf4j
 public class RecontactoPsicologiaService {
-    private static final Set<String> LECTURA = Set.of("PROFESIONAL", "COORDINADOR", "ADMIN", "REVISOR");
-    private static final Set<String> ESCRITURA = Set.of("PROFESIONAL", "COORDINADOR", "ADMIN");
+    private static final Set<String> LECTURA = RolesAlma.LECTURA_PSICOLOGIA;
+    private static final Set<String> ESCRITURA = RolesAlma.ESCRITURA_PSICOLOGIA;
     private final AtencionAlmaService atenciones;
     private final NovedadPsicologiaService novedades;
     private final CasosActivosPsicologiaService candidatos;

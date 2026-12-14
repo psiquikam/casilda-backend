@@ -54,13 +54,14 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
         jdbc.update("""
                 INSERT INTO usuario (id, email, password, nombre, activo, fechacreacion, fechaactualizacion, idrol)
                 SELECT 9011, 'derivar@example.edu.co', password, 'Prueba APH', true,
-                       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, (SELECT id FROM rol WHERE codigo='TECNICO_APH')
+                       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, (SELECT id FROM rol WHERE codigo='ALMA_APH')
                 FROM usuario WHERE id=1
                 """);
         jdbc.update("""
                 INSERT INTO usuariorol (idusuario, idrol)
-                SELECT 9011, id FROM rol WHERE codigo='TECNICO_APH'
+                SELECT 9011, id FROM rol WHERE codigo='ALMA_APH'
                 """);
+        aplicarRolesLineaAlma(dataSource);
     }
 
     private String crear(String auth, String nivel) throws Exception {
@@ -98,8 +99,9 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(post("/alma/atenciones-aph/{id}/derivaciones/psicologia", id)
                         .contentType(APPLICATION_JSON)
                         .content("{\"version\":2,\"consentimiento\":" + CONSENTIMIENTO + "}"))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(get("/alma/bandeja/psicologia")).andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.codigo").value("NO_AUTENTICADO"));
+        mockMvc.perform(get("/alma/bandeja/psicologia")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/alma/atenciones-aph/{id}", id).header("Authorization", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(2))
                 .andExpect(jsonPath("$.estado").value("EN_GESTION_APH"));
@@ -124,7 +126,11 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(post("/alma/atenciones-aph/{id}/derivaciones/psicologia", id)
                         .header("Authorization", bearer("admin@udea.edu.co")).contentType(APPLICATION_JSON)
                         .content("{\"version\":2,\"consentimiento\":" + CONSENTIMIENTO + "}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/alma/atenciones-aph/{id}/derivaciones/psicologia", id)
+                        .header("Authorization", bearer("revisor@udea.edu.co")).contentType(APPLICATION_JSON)
+                        .content("{\"version\":2,\"consentimiento\":" + CONSENTIMIENTO + "}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM atencionalmaaph WHERE estado='PENDIENTE_PSICOLOGIA'",
                 Integer.class));
     }
@@ -202,6 +208,32 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.codigo").value("VALIDACION"))
                 .andExpect(jsonPath("$.detalles['persona.fechaNacimiento']").exists());
+
+        // Regla única de teléfono y correo institucional editable.
+        mockMvc.perform(patch(base, id).header("Authorization", psicologia).contentType(APPLICATION_JSON)
+                        .content("""
+                                {"version":5,"persona":{"telefonoPrincipal":"12345678901",
+                                 "correoInstitucional":"persona@gmail.com"}}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detalles['persona.telefonoPrincipal']").exists())
+                .andExpect(jsonPath("$.detalles['persona.correoInstitucional']").exists());
+        mockMvc.perform(patch(base, id).header("Authorization", psicologia).contentType(APPLICATION_JSON)
+                        .content("""
+                                {"version":5,"persona":{"telefonoPrincipal":"+573001234567",
+                                 "correoInstitucional":"persona@udea.edu.co"}}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(6))
+                .andExpect(jsonPath("$.persona.telefonoPrincipal").value("+573001234567"))
+                .andExpect(jsonPath("$.persona.correoInstitucional").value("persona@udea.edu.co"));
+        // Un cuerpo que no es JSON responde 400 con la forma de Línea Alma, no 500.
+        mockMvc.perform(patch(base, id).header("Authorization", psicologia).contentType(APPLICATION_JSON)
+                        .content("{\"version\":6,"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"))
+                .andExpect(jsonPath("$.mensaje").isNotEmpty())
+                .andExpect(jsonPath("$.detalles").exists());
     }
 
     @Test
@@ -454,12 +486,12 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
         jdbc.update("""
                 INSERT INTO usuario (id, email, password, nombre, activo, fechacreacion, fechaactualizacion, idrol)
                 SELECT 9012, 'psicologa2@example.edu.co', password, 'Psicóloga Dos', true,
-                       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, (SELECT id FROM rol WHERE codigo='PROFESIONAL')
+                       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, (SELECT id FROM rol WHERE codigo='ALMA_PSICOLOGIA')
                 FROM usuario WHERE id=1
                 """);
         jdbc.update("""
                 INSERT INTO usuariorol (idusuario, idrol)
-                SELECT 9012, id FROM rol WHERE codigo='PROFESIONAL'
+                SELECT 9012, id FROM rol WHERE codigo='ALMA_PSICOLOGIA'
                 """);
         String auth = bearer("derivar@example.edu.co");
         String id = crear(auth, "MEDIO");
@@ -610,7 +642,7 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
 
     @Test
     @Transactional
-    void registraIntentosConValidacionYCierraAlNoveno() throws Exception {
+    void registraIntentosConValidacionYCierraAlAgotarElMaximo() throws Exception {
         jdbc.update("""
                 INSERT INTO catalogoalmaitem (catalogo,codigo,etiqueta,activo)
                 VALUES ('textos-consentimiento','prueba-v1','Texto ficticio exclusivo de prueba',true)
@@ -636,24 +668,30 @@ class DerivacionPsicologiaIntegrationTest extends IntegrationTestBase {
         registrarIntento(id, psicologia, version, null)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detalles.justificacion").exists());
-        registrarIntento(id, psicologia, version++, "Se agotaron otras alternativas.");
-        for (int numero = 5; numero <= 9; numero++) {
-            registrarIntento(id, psicologia, version++, "Se agotaron otras alternativas.")
-                    .andExpect(status().isCreated());
-        }
+        registrarIntento(id, psicologia, version++, "Se agotaron otras alternativas.")
+                .andExpect(status().isCreated());
+        registrarIntento(id, psicologia, version++, "Se agotaron otras alternativas.")
+                .andExpect(status().isCreated());
         mockMvc.perform(get("/alma/psicologia/novedades/{id}/intentos", id)
                         .header("Authorization", psicologia))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(9)))
+                .andExpect(jsonPath("$", hasSize(5)))
                 .andExpect(jsonPath("$[0].numeroIntento").value(1))
                 .andExpect(jsonPath("$[0].protocolo").value("PROTOCOLO_1"))
                 .andExpect(jsonPath("$[3].protocolo").value("ADICIONAL"))
-                .andExpect(jsonPath("$[8].numeroIntento").value(9));
+                .andExpect(jsonPath("$[4].numeroIntento").value(5));
         mockMvc.perform(get("/alma/psicologia/novedades/{id}", id).header("Authorization", psicologia))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estado").value("CERRADO"))
                 .andExpect(jsonPath("$.cierre.motivo").value("NO_CONTACTO"))
-                .andExpect(jsonPath("$.intentos", hasSize(9)));
+                .andExpect(jsonPath("$.maximoIntentos").value(5))
+                .andExpect(jsonPath("$.intentos", hasSize(5)));
+        mockMvc.perform(get("/alma/bandeja/psicologia").header("Authorization", psicologia)
+                        .param("estado", "CERRADO"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maximoIntentos").value(5))
+                .andExpect(jsonPath("$.items[0].idAtencion").value(id))
+                .andExpect(jsonPath("$.items[0].motivoCierre").value("NO_CONTACTO"));
     }
 
     private org.springframework.test.web.servlet.ResultActions registrarIntento(

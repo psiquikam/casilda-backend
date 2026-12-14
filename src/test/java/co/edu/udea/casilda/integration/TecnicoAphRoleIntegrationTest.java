@@ -47,7 +47,7 @@ class TecnicoAphRoleIntegrationTest extends RolesAisladosIntegrationTestBase {
                 SELECT count(*) FROM usuario u JOIN usuariorol ur ON ur.idusuario = u.id
                 JOIN rol r ON r.id = ur.idrol
                 WHERE u.email = 'tecnico.aph@casilda.test'
-                  AND r.codigo = 'TECNICO_APH' AND u.idrol = r.id
+                  AND r.codigo = 'ALMA_APH' AND u.idrol = r.id
                 """, Integer.class));
         assertEquals(1, jdbcTemplate.queryForObject("""
                 SELECT count(*) FROM usuariorol ur JOIN usuario u ON u.id = ur.idusuario
@@ -56,7 +56,7 @@ class TecnicoAphRoleIntegrationTest extends RolesAisladosIntegrationTestBase {
         mockMvc.perform(post("/auth/login").contentType(APPLICATION_JSON)
                         .content("{\"email\":\"tecnico.aph@casilda.test\",\"password\":\"Casilda2024!\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.roles", hasItem("TECNICO_APH")));
+                .andExpect(jsonPath("$.roles", hasItem("ALMA_APH")));
     }
 
     @Test
@@ -69,15 +69,15 @@ class TecnicoAphRoleIntegrationTest extends RolesAisladosIntegrationTestBase {
         migration.execute(dataSource);
 
         assertEquals(1, jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM rol WHERE codigo = 'TECNICO_APH'", Integer.class));
+                "SELECT count(*) FROM rol WHERE codigo = 'ALMA_APH'", Integer.class));
         assertEquals(1, jdbcTemplate.queryForObject("""
                 SELECT count(*) FROM endpointrole er
                 JOIN rol r ON r.id = er.idrol
-                WHERE r.codigo = 'TECNICO_APH'
+                WHERE r.codigo = 'ALMA_APH'
                 """, Integer.class));
 
         Integer roleId = jdbcTemplate.queryForObject(
-                "SELECT id FROM rol WHERE codigo = 'TECNICO_APH'", Integer.class);
+                "SELECT id FROM rol WHERE codigo = 'ALMA_APH'", Integer.class);
         jdbcTemplate.update("""
                 INSERT INTO usuario (id, email, password, nombre, activo, fechacreacion, fechaactualizacion, idrol)
                 SELECT 9000, 'aph-test@example.edu.co', password, 'Prueba APH', true,
@@ -89,22 +89,22 @@ class TecnicoAphRoleIntegrationTest extends RolesAisladosIntegrationTestBase {
         mockMvc.perform(post("/auth/login").contentType(APPLICATION_JSON)
                         .content("{\"email\":\"aph-test@example.edu.co\",\"password\":\"Casilda2024!\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.rol").value("Técnico APH"))
-                .andExpect(jsonPath("$.roles", hasItem("TECNICO_APH")))
-                .andExpect(jsonPath("$.authorities", hasItem("ROLE_TECNICO_APH")));
+                .andExpect(jsonPath("$.rol").value("Profesional APH"))
+                .andExpect(jsonPath("$.roles", hasItem("ALMA_APH")))
+                .andExpect(jsonPath("$.authorities", hasItem("ROLE_ALMA_APH")));
 
         String auth = bearer("aph-test@example.edu.co");
         mockMvc.perform(get("/maestros/roles").header("Authorization", auth))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[?(@.codigo == 'TECNICO_APH')].nombre",
-                        hasItem("Técnico APH")));
+                .andExpect(jsonPath("$[?(@.codigo == 'ALMA_APH')].nombre",
+                        hasItem("Profesional APH")));
         mockMvc.perform(get("/maestros/paises").header("Authorization", auth))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/alma/catalogos/estratos").header("Authorization", auth))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/linea-alma/registros").header("Authorization", auth))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(get("/maestros/roles")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/maestros/roles")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/maestros/roles").header("Authorization", bearer("admin@udea.edu.co")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.codigo == 'ADMIN')].nombre", hasItem("Administrador")));
@@ -115,7 +115,7 @@ class TecnicoAphRoleIntegrationTest extends RolesAisladosIntegrationTestBase {
     void migrationDoesNotModifyAnExistingAphRole() {
         jdbcTemplate.update("""
                 INSERT INTO rol (id, codigo, nombre, activo)
-                VALUES (9000, 'TECNICO_APH', 'Nombre existente', false)
+                VALUES (9000, 'ALMA_APH', 'Nombre existente', false)
                 """);
         jdbcTemplate.execute("SELECT setval(pg_get_serial_sequence('endpoint', 'id'), (SELECT MAX(id) FROM endpoint))");
         new ResourceDatabasePopulator(new FileSystemResource("database/update_add_rol_tecnico_aph.sql"))

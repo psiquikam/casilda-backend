@@ -37,7 +37,7 @@ class BandejaAphIntegrationTest extends IntegrationTestBase {
                 new FileSystemResource("database/update_permisos_bandeja_aph.sql"));
         permisos.execute(dataSource);
         permisos.execute(dataSource);
-        int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='TECNICO_APH'", Integer.class);
+        int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='ALMA_APH'", Integer.class);
         for (int id : new int[]{9201, 9202}) {
             jdbc.update("""
                     INSERT INTO usuario (id,email,password,nombre,activo,fechacreacion,fechaactualizacion,idrol)
@@ -122,7 +122,7 @@ class BandejaAphIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.codigo").value("CONSENTIMIENTO_REQUERIDO"));
         mockMvc.perform(get("/alma/bandeja/aph").header("Authorization", tecnico).param("vista", "mias").param("origen", "EA"))
                 .andExpect(status().isBadRequest());
-        mockMvc.perform(get("/alma/bandeja/aph")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/alma/bandeja/aph")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/alma/bandeja/aph").header("Authorization", profesional))
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/alma/remisiones-aph").header("Authorization", profesional)

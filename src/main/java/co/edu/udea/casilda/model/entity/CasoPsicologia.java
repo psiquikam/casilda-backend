@@ -59,4 +59,17 @@ public class CasoPsicologia extends Auditable {
 
     @Column(name = "proximocontrol")
     private Instant proximoControl;
+
+    @Column(name = "motivocierre", length = 40)
+    private String motivoCierre;
+
+    @Column(name = "observacioncierre", length = 2000)
+    private String observacionCierre;
+
+    @Column(name = "fechacierre")
+    private Instant fechaCierre;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idusuariocierre")
+    private Usuario cerradoPor;
 }

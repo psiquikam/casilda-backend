@@ -28,7 +28,8 @@ public class BandejaPsicologiaService {
             FROM atencionalmaaph a
             LEFT JOIN usuario psicologia ON psicologia.id = a.idusuariotomadorpsicologia
             WHERE a.estado = :estado AND a.fechaderivacion IS NOT NULL
-              AND (:estado <> 'CERRADO' OR a.datos->'cierre'->>'motivo' = 'NO_CONTACTO')
+              AND (:estado <> 'CERRADO' OR (a.datos->'cierre'->>'motivo' = 'NO_CONTACTO'
+                   AND a.datos->'cierre'->>'numeroCaso' IS NULL))
               AND (:triaje = '' OR a.triaje = :triaje)
               AND (:documento = '' OR strpos(a.datos->'persona'->>'numeroIdentificacion', :documento) > 0)
               AND (:semaforo = '' OR
@@ -52,6 +53,7 @@ public class BandejaPsicologiaService {
     @Transactional(readOnly = true)
     public BandejaPsicologiaResponse listar(String estado, String triaje, String semaforo,
                                              String documento, int page, int size, Authentication auth) {
+        atencionService.verificarRol(auth, RolesAlma.LECTURA_PSICOLOGIA);
         validar("estado", estado, Set.of("PENDIENTE_PSICOLOGIA", "CERRADO"));
         validar("triaje", triaje, Set.of("ALTO", "MEDIO", "BAJO"));
         validar("semaforo", semaforo, Set.of("VERDE", "AMARILLO", "ROJO"));
@@ -70,6 +72,7 @@ public class BandejaPsicologiaService {
         String sql = """
                 SELECT a.codigo, a.version, a.estado, a.triaje, a.fechaderivacion,
                        a.datos->>'canalIngreso' AS canal,
+                       a.datos->'cierre'->>'motivo' AS motivo_cierre,
                        a.datos->'persona'->>'tipoIdentificacion' AS tipo,
                        a.datos->'persona'->>'numeroIdentificacion' AS documento,
                        concat_ws(' ', a.datos->'persona'->>'primerNombre',
@@ -97,14 +100,16 @@ public class BandejaPsicologiaService {
                             fecha, rs.getString("tomada_por"),
                             auth != null && auth.getName().equalsIgnoreCase(rs.getString("tomada_por_email")),
                             rs.getBoolean("recontacto"), rs.getInt("intentos_realizados"),
-                            SlaPsicologia.calcular(nivel, fecha, ahora));
+                            SlaPsicologia.calcular(nivel, fecha, ahora),
+                            "CERRADO".equals(rs.getString("estado")) ? rs.getString("motivo_cierre") : null);
         });
-        return new BandejaPsicologiaResponse(items, page, size, Objects.requireNonNull(total));
+        return new BandejaPsicologiaResponse(items, page, size, Objects.requireNonNull(total),
+                novedadService.maximoIntentos());
     }
 
     @Transactional
     public JsonNode tomar(String idAtencion, JsonNode request, Authentication auth) {
-        atencionService.verificarRol(auth, Set.of("PROFESIONAL", "COORDINADOR", "ADMIN"));
+        atencionService.verificarRol(auth, RolesAlma.ESCRITURA_PSICOLOGIA);
         ObjectNode cuerpo = atencionService.comprobarObjeto(request, "", Set.of("version"));
         validarVersionFormato(cuerpo.get("version"));
         AtencionAlmaAph atencion = atencionService.buscar(idAtencion, true);
@@ -137,7 +142,7 @@ public class BandejaPsicologiaService {
 
     @Transactional
     public JsonNode liberar(String idAtencion, JsonNode request, Authentication auth) {
-        atencionService.verificarRol(auth, Set.of("PROFESIONAL", "COORDINADOR", "ADMIN"));
+        atencionService.verificarRol(auth, RolesAlma.ESCRITURA_PSICOLOGIA);
         ObjectNode cuerpo = atencionService.comprobarObjeto(request, "", Set.of("version"));
         AtencionAlmaAph atencion = atencionService.buscar(idAtencion, true);
         verificarNovedadPsicologia(atencion);

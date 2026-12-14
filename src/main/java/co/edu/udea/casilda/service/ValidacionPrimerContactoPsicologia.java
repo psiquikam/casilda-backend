@@ -22,7 +22,7 @@ public class ValidacionPrimerContactoPsicologia {
             "valoracionRiesgo", "dimensiones", "presuntoAgresor", "acuerdos", "proximoControl", "vincularA");
     private static final Set<String> CAMPOS_PERSONA = Set.of("primerNombre", "segundoNombre",
             "primerApellido", "segundoApellido", "fechaNacimiento", "identidadGenero", "vinculoUniversidad",
-            "telefonoPrincipal", "correoPersonal", "ciudad", "estrato");
+            "telefonoPrincipal", "correoPersonal", "correoInstitucional", "ciudad", "estrato");
     private static final Set<String> CAMPOS_AGRESOR = Set.of("nombres", "apellidos", "vinculo",
             "convivencia", "observaciones");
     private final AtencionAlmaService atencionService;

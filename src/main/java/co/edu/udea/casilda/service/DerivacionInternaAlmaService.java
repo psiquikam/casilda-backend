@@ -26,7 +26,6 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 public class DerivacionInternaAlmaService {
-    private static final Set<String> ROLES = Set.of("TECNICO_APH", "ADMIN", "PROFESIONAL");
     static final Set<String> SIN_DERIVACION = Set.of("SIN_DECISION", "NO_APLICA");
     private final AtencionAlmaService atencionService;
     private final ContextoRemisionAlmaService contextos;
@@ -38,7 +37,7 @@ public class DerivacionInternaAlmaService {
 
     @Transactional
     public DerivacionInternaAlmaResponse crear(JsonNode request, Authentication auth) {
-        atencionService.verificarRol(auth, ROLES);
+        atencionService.verificarRol(auth, RolesAlma.ESCRITURA_REMISIONES);
         ObjectNode datos = atencionService.comprobarObjeto(request, "", Set.of("tipoContexto", "idContexto",
                 "destino", "motivo", "peligroInminente", "consentimiento"));
         for (String campo : List.of("tipoContexto", "idContexto", "destino", "motivo")) {
@@ -85,7 +84,7 @@ public class DerivacionInternaAlmaService {
 
     @Transactional(readOnly = true)
     public List<DerivacionInternaAlmaResponse> listar(String tipoContexto, String idContexto, Authentication auth) {
-        atencionService.verificarRol(auth, ROLES);
+        atencionService.verificarRol(auth, RolesAlma.LECTURA_REMISIONES);
         var contexto = contextos.resolver(tipoContexto, idContexto, auth, false);
         var resultados = contexto.atencion() != null
                 ? derivaciones.findByAtencionIdOrderByIdAsc(contexto.atencion().getId())
@@ -98,7 +97,7 @@ public class DerivacionInternaAlmaService {
 
     @Transactional
     public DerivacionInternaAlmaResponse agregarSeguimiento(String codigo, JsonNode request, Authentication auth) {
-        atencionService.verificarRol(auth, ROLES);
+        atencionService.verificarRol(auth, RolesAlma.ESCRITURA_REMISIONES);
         var contexto = contextoEditable(codigo, auth);
         DerivacionInternaAlma derivacion = derivacionEditable(codigo);
         Instant ahora = Instant.now();
@@ -114,7 +113,7 @@ public class DerivacionInternaAlmaService {
 
     @Transactional
     public DerivacionInternaAlmaResponse cerrar(String codigo, JsonNode request, Authentication auth) {
-        atencionService.verificarRol(auth, ROLES);
+        atencionService.verificarRol(auth, RolesAlma.ESCRITURA_REMISIONES);
         ObjectNode datos = atencionService.comprobarObjeto(request, "", Set.of("version", "estado", "resultado"));
         var contexto = contextoEditable(codigo, auth);
         DerivacionInternaAlma derivacion = derivacionEditable(codigo);

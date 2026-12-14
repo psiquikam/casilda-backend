@@ -132,12 +132,12 @@ public class BandejaAphService {
 
     @Transactional
     public JsonNode tomar(String codigo, JsonNode request, Authentication auth) {
-        atencionService.verificarRol(auth, Set.of("TECNICO_APH"));
+        atencionService.verificarRol(auth, RolesAlma.OPERACION_APH);
         ObjectNode datos = atencionService.comprobarObjeto(request, "", Set.of("version"));
         AtencionAlmaAph atencion = atencionService.buscar(codigo, true);
         if (!"PENDIENTE_APH".equals(atencion.getEstado()) || atencion.getTomadaPor() != null) {
             throw new AtencionAlmaException(HttpStatus.CONFLICT, "REMISION_YA_TOMADA",
-                    "La remisión ya fue tomada por otro técnico.",
+                    "La remisión ya fue tomada por otra persona.",
                     Map.of("tomadaEn", atencion.getFechaActualizacion().toString()));
         }
         JsonNode version = datos.get("version");
@@ -161,7 +161,7 @@ public class BandejaAphService {
     @Transactional(readOnly = true)
     public Map<String, Object> listar(String vista, String origen, String estado, int page, int size,
                                       Authentication auth) {
-        atencionService.verificarRol(auth, Set.of("ADMIN", "COORDINADOR", "REVISOR", "TECNICO_APH"));
+        atencionService.verificarRol(auth, RolesAlma.LECTURA_BANDEJA_APH);
         if (!Set.of("remisiones", "mias").contains(vista) || page < 0 || size < 1 || size > 100
                 || (origen != null && (!"remisiones".equals(vista) || !ROLES_ORIGEN.containsKey(origen)))
                 || (estado != null && (!"mias".equals(vista) || !ESTADOS.contains(estado)))) {

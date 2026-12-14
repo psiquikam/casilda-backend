@@ -25,7 +25,6 @@ import org.springframework.util.StringUtils;
 @RequiredArgsConstructor
 public class AuditoriaAlmaService {
     private static final ZoneId ZONA = ZoneId.of("America/Bogota");
-    private static final Set<String> ROLES_AUDITORIA = Set.of("ADMIN", "ALMA_COORDINACION");
 
     private final AtencionAlmaService atencionService;
     private final EventoAtencionAlmaRepository eventos;
@@ -36,7 +35,7 @@ public class AuditoriaAlmaService {
     @Transactional(readOnly = true)
     public List<AuditoriaAlmaResponse> consultar(String tipoContexto, String idContexto,
                                                  Authentication autenticacion) {
-        atencionService.verificarRol(autenticacion, ROLES_AUDITORIA);
+        atencionService.verificarRol(autenticacion, RolesAlma.AUDITORIA);
         if (!StringUtils.hasText(tipoContexto) || !StringUtils.hasText(idContexto)) {
             throw validacion("tipoContexto", "Indique el tipo y el identificador del contexto.");
         }

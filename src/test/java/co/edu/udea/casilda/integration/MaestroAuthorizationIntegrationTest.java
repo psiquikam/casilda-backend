@@ -43,11 +43,11 @@ class MaestroAuthorizationIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(get(path).header("Authorization", "Bearer invalido"))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(post(path).contentType(APPLICATION_JSON).content("{}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(put(path).contentType(APPLICATION_JSON).content("{}"))
-                .andExpect(status().isForbidden());
-        mockMvc.perform(delete(path)).andExpect(status().isForbidden());
-        mockMvc.perform(get(path + "/otro")).andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(delete(path)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(path + "/otro")).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -67,9 +67,9 @@ class MaestroAuthorizationIntegrationTest extends IntegrationTestBase {
         for (String path : new String[]{"/maestros/vinculos-udea", "/maestros/vinculos-agresor-victima"}) {
             mockMvc.perform(get(path)).andExpect(status().isOk());
             mockMvc.perform(post(path).contentType(APPLICATION_JSON).content("{}"))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isUnauthorized());
         }
-        mockMvc.perform(get("/maestros/paises")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/maestros/paises")).andExpect(status().isUnauthorized());
     }
 
     @ParameterizedTest

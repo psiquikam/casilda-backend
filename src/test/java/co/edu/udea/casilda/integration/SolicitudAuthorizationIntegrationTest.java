@@ -77,7 +77,7 @@ class SolicitudAuthorizationIntegrationTest extends IntegrationTestBase {
     @org.junit.jupiter.api.Test
     void anonymousSolicitudRequestIsForbidden() throws Exception {
         mockMvc.perform(get("/solicitudes/acompanamiento/100"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request(

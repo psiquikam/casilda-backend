@@ -39,7 +39,7 @@ class CierreAlmaAphIntegrationTest extends IntegrationTestBase {
                 new FileSystemResource("database/insert_catalogos_aph.sql"));
         scripts.execute(dataSource);
         scripts.execute(dataSource);
-        int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='TECNICO_APH'", Integer.class);
+        int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='ALMA_APH'", Integer.class);
         for (int id : new int[]{9801, 9802}) {
             jdbc.update("""
                     INSERT INTO usuario (id,email,password,nombre,activo,fechacreacion,fechaactualizacion,idrol)
@@ -109,7 +109,7 @@ class CierreAlmaAphIntegrationTest extends IntegrationTestBase {
         String id = crear(auth);
         triaje(auth, id);
         mockMvc.perform(post("/alma/atenciones-aph/{id}/cierre", id).contentType(APPLICATION_JSON).content(cuerpo(2)))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         for (String noAutorizado : new String[]{otro, revisor}) {
             mockMvc.perform(post("/alma/atenciones-aph/{id}/cierre", id).header("Authorization", noAutorizado)
                             .contentType(APPLICATION_JSON).content(cuerpo(2))).andExpect(status().isForbidden());
@@ -151,7 +151,7 @@ class CierreAlmaAphIntegrationTest extends IntegrationTestBase {
         String body = mockMvc.perform(post("/alma/rutas-externas").header("Authorization", auth)
                         .contentType(APPLICATION_JSON).content("""
                                 {"tipoContexto":"ATENCION_APH","idContexto":"%s","entidad":"LINEA_123",
-                                 "motivo":"Motivo ficticio","fechaActivacion":"2026-11-17","peligroInminente":true}
+                                 "motivo":"Motivo ficticio","fechaActivacion":"2026-11-17","peligroInminente":false}
                                 """.formatted(id)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         String ruta = objectMapper.readTree(body).path("idRuta").asText();
@@ -168,7 +168,7 @@ class CierreAlmaAphIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(post("/alma/rutas-externas").header("Authorization", auth)
                         .contentType(APPLICATION_JSON).content("""
                                 {"tipoContexto":"ATENCION_APH","idContexto":"%s","entidad":"LINEA_123",
-                                 "motivo":"Motivo ficticio","fechaActivacion":"2026-11-17","peligroInminente":true}
+                                 "motivo":"Motivo ficticio","fechaActivacion":"2026-11-17","peligroInminente":false}
                                 """.formatted(id)))
                 .andExpect(status().isUnprocessableEntity());
     }

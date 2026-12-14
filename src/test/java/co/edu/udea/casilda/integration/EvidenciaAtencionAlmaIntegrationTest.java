@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -48,33 +49,76 @@ class EvidenciaAtencionAlmaIntegrationTest extends IntegrationTestBase {
 
     @Test
     @Transactional
-    void validaPdfUnicoTamanoPermisosYEstado() throws Exception {
+    void validaTiposTamanosCantidadPermisosYEstado() throws Exception {
         String admin = bearer("admin@udea.edu.co");
         String id = crear(admin);
         MockMultipartFile pdf = pdf(10 * 1024 * 1024);
         MockMultipartFile grande = pdf(10 * 1024 * 1024 + 1);
         MockMultipartFile falso = new MockMultipartFile("evidencias", "falso.pdf", "application/pdf", "no pdf".getBytes());
-        MockMultipartFile png = new MockMultipartFile("evidencias", "imagen.png", "image/png", new byte[]{1, 2});
+        MockMultipartFile gif = new MockMultipartFile("evidencias", "imagen.gif", "image/gif", new byte[]{'G', 'I', 'F'});
+        MockMultipartFile png = new MockMultipartFile("evidencias", "imagen.png", "image/png",
+                new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2});
+        MockMultipartFile jpg = new MockMultipartFile("evidencias", "foto.jpg", "image/jpeg",
+                new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 1, 2});
 
         subir(id, admin, grande).andExpect(status().isPayloadTooLarge())
-                .andExpect(jsonPath("$.codigo").value("EVIDENCIA_DEMASIADO_GRANDE"));
-        subir(id, admin, falso).andExpect(status().isBadRequest());
-        subir(id, admin, png).andExpect(status().isBadRequest());
-        mockMvc.perform(multipart("/alma/atenciones-aph/{id}/evidencias", id).file(pdf).file(pdf)
-                        .header("Authorization", admin))
-                .andExpect(status().isBadRequest());
-        String evidencia = objectMapper.readTree(subir(id, admin, pdf).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.codigo").value("EVIDENCIA_DEMASIADO_GRANDE"))
+                .andExpect(jsonPath("$.detalles.maximoBytes").value(10 * 1024 * 1024))
+                .andExpect(jsonPath("$.detalles.nombre").value("evidencia.pdf"));
+        subir(id, admin, falso).andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.codigo").value("EVIDENCIA_TIPO_NO_PERMITIDO"))
+                .andExpect(jsonPath("$.detalles.permitidos", hasSize(3)))
+                .andExpect(jsonPath("$.detalles.nombre").value("falso.pdf"));
+        subir(id, admin, gif).andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.codigo").value("EVIDENCIA_TIPO_NO_PERMITIDO"));
+        mockMvc.perform(multipart("/alma/atenciones-aph/{id}/evidencias", id).header("Authorization", admin))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"))
+                .andExpect(jsonPath("$.detalles.evidencias").exists());
+
+        // Dos archivos en la misma petición: se guardan los dos.
+        String evidencia = objectMapper.readTree(mockMvc.perform(
+                        multipart("/alma/atenciones-aph/{id}/evidencias", id).file(pdf).file(pdf)
+                                .header("Authorization", admin))
+                .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.version").value(2))
-                .andExpect(jsonPath("$.evidencias", hasSize(1)))
+                .andExpect(jsonPath("$.evidencias", hasSize(2)))
                 .andExpect(jsonPath("$.evidencias[0].tamanoBytes").value(10 * 1024 * 1024))
                 .andReturn().getResponse().getContentAsString()).path("evidencias").get(0).path("idEvidencia").asText();
-        assertEquals(1, jdbc.queryForObject("""
+        assertEquals(2, jdbc.queryForObject("""
                 SELECT count(*) FROM evidenciaatencionalma e
                 JOIN atencionalmaaph a ON a.id=e.idatencion
                 WHERE a.codigo=? AND e.created_by='admin@udea.edu.co' AND e.created_at IS NOT NULL
                   AND a.created_by='admin@udea.edu.co' AND a.created_at IS NOT NULL
                 """, Integer.class, id));
-        subir(id, admin, pdf).andExpect(status().isBadRequest());
+
+        // 20 MB guardados más 10 MB superan el total de 25 MB. No se guarda nada.
+        subir(id, admin, pdf).andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.codigo").value("EVIDENCIAS_TOTAL_EXCEDIDO"))
+                .andExpect(jsonPath("$.detalles.maximoBytes").value(25 * 1024 * 1024));
+        mockMvc.perform(multipart("/alma/atenciones-aph/{id}/evidencias", id).file(png).file(jpg)
+                        .header("Authorization", admin))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.version").value(3))
+                .andExpect(jsonPath("$.evidencias", hasSize(4)))
+                .andExpect(jsonPath("$.evidencias[2].tipo").value("image/png"))
+                .andExpect(jsonPath("$.evidencias[3].tipo").value("image/jpeg"));
+
+        // Cuatro guardados más dos pasan de cinco: se rechaza la petición completa.
+        mockMvc.perform(multipart("/alma/atenciones-aph/{id}/evidencias", id).file(pdf(20)).file(pdf(20))
+                        .header("Authorization", admin))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.codigo").value("EVIDENCIAS_MAXIMO"))
+                .andExpect(jsonPath("$.detalles.maximo").value(5));
+        subir(id, admin, pdf(20)).andExpect(status().isCreated()).andExpect(jsonPath("$.evidencias", hasSize(5)));
+        subir(id, admin, pdf(20)).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.codigo").value("EVIDENCIAS_MAXIMO"));
+
+        assertEquals(5, jdbc.queryForObject("""
+                SELECT count(*) FROM evidenciaatencionalma e
+                JOIN atencionalmaaph a ON a.id=e.idatencion WHERE a.codigo=?
+                """, Integer.class, id));
+
         mockMvc.perform(delete("/alma/atenciones-aph/{id}/evidencias/{evi}", id, evidencia)
                         .header("Authorization", bearer("profesional@udea.edu.co")))
                 .andExpect(status().isForbidden());
@@ -83,6 +127,75 @@ class EvidenciaAtencionAlmaIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(delete("/alma/atenciones-aph/{id}/evidencias/{evi}", id, evidencia)
                         .header("Authorization", admin))
                 .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.codigo").value("ATENCION_NO_EDITABLE"));
+    }
+
+    @Test
+    void rechazaLaPeticionCompletaSiUnArchivoNoEsValido() throws Exception {
+        // Sin transacción de prueba: el servicio confirma o revierte por su cuenta, como en producción.
+        String admin = bearer("admin@udea.edu.co");
+        String id = crear(admin);
+        try {
+            long archivosAntes = archivosEnDisco();
+            // El primer archivo es válido y alcanza a copiarse; el segundo falla y revierte todo.
+            MockMultipartFile falso = new MockMultipartFile("evidencias", "falso.pdf", "application/pdf",
+                    "no pdf".getBytes());
+            mockMvc.perform(multipart("/alma/atenciones-aph/{id}/evidencias", id).file(pdf(20)).file(falso)
+                            .header("Authorization", admin))
+                    .andExpect(status().isUnsupportedMediaType())
+                    .andExpect(jsonPath("$.codigo").value("EVIDENCIA_TIPO_NO_PERMITIDO"))
+                    .andExpect(jsonPath("$.detalles.nombre").value("falso.pdf"));
+            mockMvc.perform(get("/alma/atenciones-aph/{id}", id).header("Authorization", admin))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1))
+                    .andExpect(jsonPath("$.evidencias", hasSize(0)));
+            assertEquals(0, jdbc.queryForObject("""
+                    SELECT count(*) FROM evidenciaatencionalma e
+                    JOIN atencionalmaaph a ON a.id=e.idatencion WHERE a.codigo=?
+                    """, Integer.class, id));
+            assertEquals(1, jdbc.queryForObject("""
+                    SELECT count(*) FROM eventoatencionalma e
+                    JOIN atencionalmaaph a ON a.id=e.idatencion WHERE a.codigo=?
+                    """, Integer.class, id));
+            // El archivo válido que alcanzó a copiarse también se borra del disco.
+            assertEquals(archivosAntes, archivosEnDisco());
+        } finally {
+            jdbc.update("""
+                    DELETE FROM evidenciaatencionalma
+                    WHERE idatencion=(SELECT id FROM atencionalmaaph WHERE codigo=?)
+                    """, id);
+            jdbc.update("DELETE FROM eventoatencionalma WHERE idatencion=(SELECT id FROM atencionalmaaph WHERE codigo=?)", id);
+            jdbc.update("DELETE FROM atencionalmaaph WHERE codigo=?", id);
+        }
+    }
+
+    private long archivosEnDisco() throws Exception {
+        Path directorio = Path.of("target/test-uploads/evidencias-alma");
+        if (!Files.isDirectory(directorio)) {
+            return 0;
+        }
+        try (var archivos = Files.list(directorio)) {
+            return archivos.count();
+        }
+    }
+
+    @Test
+    @Transactional
+    void scriptQuitaLaUnicidadPorAtencionYEsIdempotente() throws Exception {
+        jdbc.execute("ALTER TABLE evidenciaatencionalma ADD CONSTRAINT uk_evidencia_prueba UNIQUE (idatencion)");
+        String script = Files.readString(Path.of("database/update_evidencias_multiples_alma.sql"));
+        jdbc.execute(script);
+        jdbc.execute(script);
+        String unicas = """
+                SELECT count(*) FROM pg_constraint con
+                JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = ANY (con.conkey)
+                WHERE con.conrelid = to_regclass('evidenciaatencionalma') AND con.contype = 'u' AND att.attname = ?
+                """;
+        assertEquals(0, jdbc.queryForObject(unicas, Integer.class, "idatencion"));
+        // El nombre con que se guarda el archivo sigue siendo único.
+        assertEquals(1, jdbc.queryForObject(unicas, Integer.class, "nombrealmacenado"));
+        assertEquals(1, jdbc.queryForObject("""
+                SELECT count(*) FROM pg_indexes
+                WHERE tablename = 'evidenciaatencionalma' AND indexname = 'idx_evidenciaatencionalma_atencion'
+                """, Integer.class));
     }
 
     @Test
@@ -129,7 +242,7 @@ class EvidenciaAtencionAlmaIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    void admiteSoloUnArchivoCuandoDosSubidasConcurren() throws Exception {
+    void dosSubidasConcurrentesGuardanLosDosArchivos() throws Exception {
         String admin = bearer("admin@udea.edu.co");
         String id = crear(admin);
         var executor = Executors.newFixedThreadPool(2);
@@ -145,9 +258,9 @@ class EvidenciaAtencionAlmaIntegrationTest extends IntegrationTestBase {
             })).toList();
             assertTrue(listos.await(10, TimeUnit.SECONDS));
             inicio.countDown();
-            assertEquals(List.of(201, 400), List.of(tareas.get(0).get(20, TimeUnit.SECONDS),
+            assertEquals(List.of(201, 201), List.of(tareas.get(0).get(20, TimeUnit.SECONDS),
                     tareas.get(1).get(20, TimeUnit.SECONDS)).stream().sorted().toList());
-            assertEquals(1, jdbc.queryForObject("""
+            assertEquals(2, jdbc.queryForObject("""
                     SELECT count(*) FROM evidenciaatencionalma e
                     JOIN atencionalmaaph a ON a.id=e.idatencion WHERE a.codigo=?
                     """, Integer.class, id));

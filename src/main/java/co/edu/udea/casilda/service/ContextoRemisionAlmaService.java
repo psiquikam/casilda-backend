@@ -57,8 +57,12 @@ public class ContextoRemisionAlmaService {
         }
         if ("ATENCION_APH".equals(tipo)) {
             AtencionAlmaAph atencion = atenciones.buscar(codigo, bloquear);
-            boolean psicologia = tieneRol(auth, "PROFESIONAL") && atencion.getFechaDerivacion() != null;
-            if (!psicologia && !atenciones.puedeConsultarRutas(atencion, auth)) {
+            // Lectura: quien puede ver la atención. Escritura: ADMIN, APH dueño, o Psicología si ya fue derivada.
+            boolean psicologia = RolesAlma.tiene(auth, RolesAlma.PSICOLOGIA) && atencion.getFechaDerivacion() != null;
+            boolean permitido = bloquear
+                    ? psicologia || atenciones.puedeGestionarComoAph(atencion, auth)
+                    : atenciones.puedeConsultarRutas(atencion, auth);
+            if (!permitido) {
                 throw denegado();
             }
             if (bloquear) {
@@ -66,7 +70,7 @@ public class ContextoRemisionAlmaService {
             }
             return new Contexto(atencion, null, null, codigo);
         }
-        if (!tieneRol(auth, "ADMIN") && !tieneRol(auth, "PROFESIONAL")) {
+        if (!RolesAlma.tieneAlguno(auth, bloquear ? RolesAlma.ESCRITURA_PSICOLOGIA : RolesAlma.LECTURA_PSICOLOGIA)) {
             throw denegado();
         }
         var propio = bloquear ? casosPsicologia.findWithLockByCodigo(codigo) : casosPsicologia.findByCodigo(codigo);
@@ -94,12 +98,7 @@ public class ContextoRemisionAlmaService {
         }
     }
 
-    private boolean tieneRol(Authentication auth, String rol) {
-        return auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_" + rol));
-    }
-
     private AtencionAlmaException denegado() {
-        return new AtencionAlmaException(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO",
-                "No tiene acceso a este contexto.", Map.of());
+        return atenciones.sinPermiso("No tiene acceso a este contexto.");
     }
 }

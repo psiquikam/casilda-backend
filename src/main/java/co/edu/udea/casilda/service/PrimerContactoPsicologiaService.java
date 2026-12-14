@@ -51,7 +51,7 @@ public class PrimerContactoPsicologiaService {
 
     @Transactional
     public PrimerContactoPsicologiaResponse registrar(String idAtencion, JsonNode request, Authentication auth) {
-        atencionService.verificarRol(auth, Set.of("PROFESIONAL", "COORDINADOR", "ADMIN"));
+        atencionService.verificarRol(auth, RolesAlma.ESCRITURA_PSICOLOGIA);
         AtencionAlmaAph atencion = novedades.buscarNovedad(idAtencion, true);
         Usuario actor = atencionService.usuario(auth);
         novedades.verificarGestion(atencion, request == null ? null : request.get("version"), actor);

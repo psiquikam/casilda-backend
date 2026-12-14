@@ -91,12 +91,12 @@ class AtencionAlmaConcurrencyIntegrationTest extends IntegrationTestBase {
             jdbc.update("""
                     INSERT INTO usuario (id, email, password, nombre, activo, fechacreacion, fechaactualizacion, idrol)
                     SELECT 9010, 'triaje-concurrente@example.edu.co', password, 'Prueba APH', true,
-                           CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, (SELECT id FROM rol WHERE codigo='TECNICO_APH')
+                           CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, (SELECT id FROM rol WHERE codigo='ALMA_APH')
                     FROM usuario WHERE id=1
                     """);
             jdbc.update("""
                     INSERT INTO usuariorol (idusuario, idrol)
-                    SELECT 9010, id FROM rol WHERE codigo='TECNICO_APH'
+                    SELECT 9010, id FROM rol WHERE codigo='ALMA_APH'
                     """);
             String codigo = null;
             ExecutorService executor = Executors.newFixedThreadPool(2);

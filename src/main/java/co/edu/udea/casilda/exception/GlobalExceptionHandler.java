@@ -23,8 +23,15 @@ import java.util.NoSuchElementException;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
-    public ResponseEntity<ErrorResponse> handleMaxUploadSizeExceeded(
+    public ResponseEntity<?> handleMaxUploadSizeExceeded(
             MaxUploadSizeExceededException ex, WebRequest request) {
+        // En Línea Alma el frontend espera {codigo, mensaje, detalles} también cuando corta el contenedor.
+        if (request.getDescription(false).contains("/alma/")) {
+            return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(Map.of(
+                    "codigo", "EVIDENCIA_DEMASIADO_GRANDE",
+                    "mensaje", "El archivo o la solicitud supera el tamaño permitido.",
+                    "detalles", Map.of()));
+        }
         ErrorResponse error = buildErrorResponse(HttpStatus.PAYLOAD_TOO_LARGE,
                 "El archivo o la solicitud supera el tamaño permitido.", request);
         return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE).body(error);

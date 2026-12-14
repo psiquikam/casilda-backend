@@ -76,8 +76,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private void rejectUnauthorized(final HttpServletResponse response) {
-        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        response.setHeader("WWW-Authenticate", "Bearer");
+    private void rejectUnauthorized(final HttpServletResponse response) throws IOException {
+        RespuestaSeguridad.noAutenticado(response);
     }
 }

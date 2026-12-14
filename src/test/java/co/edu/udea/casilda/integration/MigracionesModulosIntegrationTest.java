@@ -95,7 +95,7 @@ class MigracionesModulosIntegrationTest {
             aph.execute(dataSource);
             permisosAtenciones.execute(dataSource);
 
-            assertEquals(1, contar("SELECT COUNT(*) FROM rol WHERE codigo = 'TECNICO_APH' AND activo"));
+            assertEquals(1, contar("SELECT COUNT(*) FROM rol WHERE codigo = 'ALMA_APH' AND activo"));
             assertEquals(1, contar("SELECT COUNT(*) FROM rol WHERE codigo = 'ALMA_COORDINACION' AND activo"));
             assertEquals(1, contar("SELECT COUNT(*) FROM endpoint WHERE path = '/alma/auditoria' "
                     + "AND http_method = 'GET' AND activo AND NOT publico"));
@@ -104,7 +104,7 @@ class MigracionesModulosIntegrationTest {
 
             List<Map<String, Object>> rolesActuales = jdbc.queryForList("""
                     SELECT id, codigo, nombre, activo FROM rol
-                    WHERE codigo IN ('TECNICO_APH', 'ALMA_COORDINACION') ORDER BY codigo
+                    WHERE codigo IN ('ALMA_APH', 'ALMA_COORDINACION') ORDER BY codigo
                     """);
             List<Map<String, Object>> endpointsActuales = jdbc.queryForList("""
                     SELECT id, path, http_method, activo, publico FROM endpoint

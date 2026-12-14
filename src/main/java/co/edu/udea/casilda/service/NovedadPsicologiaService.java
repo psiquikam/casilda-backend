@@ -19,6 +19,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -41,14 +42,13 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 public class NovedadPsicologiaService {
-    private static final Set<String> ROLES_LECTURA = Set.of("PROFESIONAL", "COORDINADOR", "ADMIN", "REVISOR");
-    private static final Set<String> ROLES_ESCRITURA = Set.of("PROFESIONAL", "COORDINADOR", "ADMIN");
-    private static final int MAX_INTENTOS = 9;
+    private static final Set<String> ROLES_LECTURA = RolesAlma.LECTURA_PSICOLOGIA;
+    private static final Set<String> ROLES_ESCRITURA = RolesAlma.ESCRITURA_PSICOLOGIA;
     private static final int MIN_NOTA = 5;
     private static final int MIN_JUSTIFICACION = 10;
     private static final Set<String> CAMPOS_PERSONA_EDITABLES = Set.of(
             "fechaNacimiento", "identidadGenero", "vinculoUniversidad",
-            "telefonoPrincipal", "correoPersonal", "ciudad", "estrato");
+            "telefonoPrincipal", "correoPersonal", "correoInstitucional", "ciudad", "estrato");
     private static final Set<String> CAMPOS_PERSONA_IGNORADOS = Set.of(
             "nombres", "apellidos", "primerNombre", "segundoNombre",
             "primerApellido", "segundoApellido", "tipoIdentificacion", "numeroIdentificacion");
@@ -62,6 +62,14 @@ public class NovedadPsicologiaService {
     private final NamedParameterJdbcTemplate jdbc;
     private final CasosActivosPsicologiaService casosActivos;
     private final Validator validator;
+
+    /** Tope del protocolo de intentos (RN-ALMA-03). Lo validó producto en 5; se puede ajustar por despliegue. */
+    @Value("${app.alma.psicologia.max-intentos:5}")
+    private int maxIntentos;
+
+    int maximoIntentos() {
+        return maxIntentos;
+    }
 
     @Transactional(readOnly = true)
     public NotificacionesPsicologiaResponse notificaciones(Authentication auth) {
@@ -149,9 +157,10 @@ public class NovedadPsicologiaService {
 
         List<IntentoContactoPsicologia> historial = intentos.findByAtencion_IdOrderByNumeroAsc(atencion.getId());
         int numero = historial.size() + 1;
-        if (numero > MAX_INTENTOS) {
+        if (numero > maxIntentos) {
             throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "INTENTOS_AGOTADOS",
-                    "Ya se registraron los 9 intentos del protocolo.", Map.of("intentos", historial.size()));
+                    "Ya se registraron todos los intentos del protocolo.",
+                    Map.of("intentos", historial.size(), "maximo", maxIntentos));
         }
 
         Map<String, String> errores = validarIntento(cuerpo, numero);
@@ -174,11 +183,11 @@ public class NovedadPsicologiaService {
         intento.setAutor(actor);
         intentos.saveAndFlush(intento);
 
-        if (numero == MAX_INTENTOS) {
+        if (numero == maxIntentos && !"CONTACTO_EFECTIVO".equals(intento.getResultado())) {
             ObjectNode datos = ((ObjectNode) atencion.getDatos()).deepCopy();
             ObjectNode cierre = datos.putObject("cierre");
             cierre.put("motivo", "NO_CONTACTO");
-            cierre.put("observacion", "Cierre automático: se agotaron los 9 intentos de contacto.");
+            cierre.put("observacion", "Cierre automático: se agotaron los intentos de contacto.");
             cierre.put("fecha", ahora.toString());
             atencion.setDatos(datos);
             atencion.setEstado("CERRADO");
@@ -186,8 +195,8 @@ public class NovedadPsicologiaService {
         atencion.setVersion(atencion.getVersion() + 1);
         atencion.setFechaActualizacion(ahora);
         atencionService.registrarEvento(atencion, actor,
-                numero == MAX_INTENTOS ? "CAMBIO_ESTADO" : "INTENTO_PSICOLOGIA", ahora);
-        log.info("Registrado intento {}/{} para novedad {}", numero, MAX_INTENTOS, idAtencion);
+                "CERRADO".equals(atencion.getEstado()) ? "CAMBIO_ESTADO" : "INTENTO_PSICOLOGIA", ahora);
+        log.info("Registrado intento {}/{} para novedad {}", numero, maxIntentos, idAtencion);
         return respuestaPsicologia(atencion, auth);
     }
 
@@ -239,6 +248,7 @@ public class NovedadPsicologiaService {
                         .map(this::respuestaIntento)
                         .toList()));
         respuesta.put("intentosRealizados", intentos.countByAtencion_Id(atencion.getId()));
+        respuesta.put("maximoIntentos", maxIntentos);
         respuesta.put("gestionSimultanea", false);
         return respuesta;
     }
@@ -314,6 +324,12 @@ public class NovedadPsicologiaService {
         Map<String, String> errores = new LinkedHashMap<>();
         String telefono = textoPersona(persona, "telefonoPrincipal", errores);
         String correo = textoPersona(persona, "correoPersonal", errores);
+        String correoInstitucional = textoPersona(persona, "correoInstitucional", errores);
+        if (StringUtils.hasText(correoInstitucional) && (correoInstitucional.length() > 150
+                || !AtencionAlmaService.esCorreoInstitucional(correoInstitucional))) {
+            errores.put("persona.correoInstitucional",
+                    "Ingrese un correo institucional de la UdeA o uno de sus subdominios.");
+        }
         String ciudad = textoPersona(persona, "ciudad", errores);
         String identidad = textoPersona(persona, "identidadGenero", errores);
         String vinculo = textoPersona(persona, "vinculoUniversidad", errores);
@@ -388,7 +404,7 @@ public class NovedadPsicologiaService {
     }
 
     private record PersonaDatosValidables(
-            @Pattern(regexp = "^\\+?\\d{7,15}$", message = "Ingrese un teléfono válido.")
+            @Pattern(regexp = AtencionAlmaService.PATRON_TELEFONO, message = AtencionAlmaService.MENSAJE_TELEFONO)
             String telefonoPrincipal,
             @Email(message = "Ingrese un correo válido.")
             @Size(max = 150, message = "Ingrese máximo 150 caracteres.")

@@ -58,6 +58,13 @@ app:
     imagenes:
       directorio: uploads/contenidos
       url-base: /contenidos/imagenes
+  alma:
+    consulta-previa:
+      # Encendida por defecto. APP_ALMA_CONSULTA_PREVIA_HABILITADA=false la apaga (la ruta responde 404).
+      habilitada: ${APP_ALMA_CONSULTA_PREVIA_HABILITADA:true}
+    psicologia:
+      # Intentos de contacto antes del cierre automático por no contacto.
+      max-intentos: ${APP_ALMA_PSICOLOGIA_MAX_INTENTOS:5}
 
 logging:
   level:

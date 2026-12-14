@@ -53,20 +53,21 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
         jdbc.update("""
                 INSERT INTO usuario (id, email, password, nombre, activo, fechacreacion, fechaactualizacion, idrol)
                 SELECT 9001, 'aph1@example.edu.co', password, 'APH Uno', true,
-                       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, (SELECT id FROM rol WHERE codigo='TECNICO_APH')
+                       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, (SELECT id FROM rol WHERE codigo='ALMA_APH')
                 FROM usuario WHERE id=1
                 """);
         jdbc.update("""
                 INSERT INTO usuario (id, email, password, nombre, activo, fechacreacion, fechaactualizacion, idrol)
                 SELECT 9002, 'aph2@example.edu.co', password, 'APH Dos', true,
-                       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, (SELECT id FROM rol WHERE codigo='TECNICO_APH')
+                       CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, (SELECT id FROM rol WHERE codigo='ALMA_APH')
                 FROM usuario WHERE id=1
                 """);
         jdbc.update("""
                 INSERT INTO usuariorol (idusuario, idrol)
-                SELECT u.id, r.id FROM usuario u JOIN rol r ON r.codigo='TECNICO_APH'
+                SELECT u.id, r.id FROM usuario u JOIN rol r ON r.codigo='ALMA_APH'
                 WHERE u.id IN (9001,9002)
                 """);
+        aplicarRolesLineaAlma(dataSource);
     }
 
     @Test
@@ -148,7 +149,7 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
     @Transactional
     void rechazaEscriturasAnonimasSinAlterarLaAtencion() throws Exception {
         mockMvc.perform(post("/alma/atenciones-aph").contentType(APPLICATION_JSON).content(REQUEST))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM atencionalmaaph", Integer.class));
 
         String auth = bearer("aph1@example.edu.co");
@@ -158,10 +159,10 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                 .path("idAtencion").asText();
         mockMvc.perform(patch("/alma/atenciones-aph/{id}", id).contentType(APPLICATION_JSON)
                         .content("{\"version\":1,\"notaAph\":\"Cambio no autorizado\"}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(put("/alma/atenciones-aph/{id}/triaje", id).contentType(APPLICATION_JSON)
                         .content("{\"version\":1,\"triaje\":\"ALTO\"}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/alma/atenciones-aph/{id}", id).header("Authorization", auth))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1))
                 .andExpect(jsonPath("$.estado").value("BORRADOR"))
@@ -182,14 +183,16 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(patch("/alma/atenciones-aph/{id}", id).header("Authorization", otro)
                         .contentType(APPLICATION_JSON).content("{\"version\":1}"))
                 .andExpect(status().isForbidden());
-        for (String email : new String[]{"admin@udea.edu.co", "coordinador@udea.edu.co",
-                "profesional@udea.edu.co", "revisor@udea.edu.co"}) {
+        // profesional@ lee como Psicología: la preparación le asigna ALMA_PSICOLOGIA.
+        for (String email : new String[]{"admin@udea.edu.co", "revisor@udea.edu.co", "profesional@udea.edu.co"}) {
             mockMvc.perform(get("/alma/atenciones-aph/{id}", id).header("Authorization", bearer(email)))
                     .andExpect(status().isOk());
         }
-        for (String email : new String[]{"user@udea.edu.co", "gestor@udea.edu.co"}) {
+        // El COORDINADOR genérico ya no entra a Línea Alma.
+        for (String email : new String[]{"coordinador@udea.edu.co", "user@udea.edu.co", "gestor@udea.edu.co"}) {
             mockMvc.perform(get("/alma/atenciones-aph/{id}", id).header("Authorization", bearer(email)))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
         }
         mockMvc.perform(post("/alma/atenciones-aph").header("Authorization", bearer("revisor@udea.edu.co"))
                         .contentType(APPLICATION_JSON).content(REQUEST))
@@ -198,7 +201,7 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", bearer("profesional@udea.edu.co"))
                         .contentType(APPLICATION_JSON).content("{\"version\":1}"))
                 .andExpect(status().isForbidden());
-        mockMvc.perform(get("/alma/atenciones-aph/{id}", id)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/alma/atenciones-aph/{id}", id)).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -259,7 +262,12 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                 new FileSystemResource("database/initial_data.sql"));
         seed.execute(dataSource);
         seed.execute(dataSource);
-        assertEquals(11, jdbc.queryForObject("""
+        // La siembra inicial todavía agrega PROFESIONAL y COORDINADOR; el script de roles deja la matriz vigente.
+        ResourceDatabasePopulator roles = new ResourceDatabasePopulator(
+                new FileSystemResource("database/update_roles_catalogo_linea_alma.sql"));
+        roles.execute(dataSource);
+        roles.execute(dataSource);
+        assertEquals(9, jdbc.queryForObject("""
                 SELECT count(*) FROM endpointrole er
                 JOIN endpoint e ON e.id=er.idendpoint
                 WHERE e.path IN ('/alma/atenciones-aph', '/alma/atenciones-aph/{idAtencion}')
@@ -269,15 +277,21 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                 JOIN endpoint e ON e.id=er.idendpoint
                 JOIN rol r ON r.id=er.idrol
                 WHERE e.path IN ('/alma/atenciones-aph', '/alma/atenciones-aph/{idAtencion}')
-                  AND r.codigo IN ('USUARIO', 'GESTOR_CONTENIDO')
+                  AND r.codigo IN ('USUARIO', 'GESTOR_CONTENIDO', 'PROFESIONAL', 'COORDINADOR')
                 """, Integer.class));
         assertEquals(1, jdbc.queryForObject("""
                 SELECT count(*) FROM endpointrole er
                 JOIN endpoint e ON e.id=er.idendpoint JOIN rol r ON r.id=er.idrol
                 WHERE e.path='/alma/atenciones-aph/{idAtencion}/triaje'
-                  AND e.http_method='PUT' AND r.codigo='TECNICO_APH'
+                  AND e.http_method='PUT' AND r.codigo='ALMA_APH'
                 """, Integer.class));
-        assertEquals(1, jdbc.queryForObject("""
+        assertEquals(2, jdbc.queryForObject("""
+                SELECT count(*) FROM endpointrole er JOIN endpoint e ON e.id=er.idendpoint
+                JOIN rol r ON r.id=er.idrol
+                WHERE e.path='/alma/atenciones-aph/{idAtencion}/triaje' AND e.http_method='PUT'
+                  AND r.codigo IN ('ADMIN', 'ALMA_APH')
+                """, Integer.class));
+        assertEquals(2, jdbc.queryForObject("""
                 SELECT count(*) FROM endpointrole er JOIN endpoint e ON e.id=er.idendpoint
                 WHERE e.path='/alma/atenciones-aph/{idAtencion}/triaje' AND e.http_method='PUT'
                 """, Integer.class));
@@ -366,7 +380,7 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", auth).contentType(APPLICATION_JSON).content(REQUEST))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
                 .path("idAtencion").asText();
-        for (String email : new String[]{"aph2@example.edu.co", "admin@udea.edu.co", "coordinador@udea.edu.co",
+        for (String email : new String[]{"aph2@example.edu.co", "coordinador@udea.edu.co",
                 "profesional@udea.edu.co", "revisor@udea.edu.co", "user@udea.edu.co"}) {
             mockMvc.perform(put("/alma/atenciones-aph/{id}/triaje", id).header("Authorization", bearer(email))
                             .contentType(APPLICATION_JSON).content("{\"version\":1,\"triaje\":\"BAJO\"}"))
@@ -374,7 +388,7 @@ class AtencionAlmaIntegrationTest extends IntegrationTestBase {
         }
         mockMvc.perform(put("/alma/atenciones-aph/{id}/triaje", id)
                         .contentType(APPLICATION_JSON).content("{\"version\":1,\"triaje\":\"BAJO\"}"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         for (String contenido : new String[]{"{\"version\":1}",
                 "{\"version\":1,\"triaje\":\"ALTO\",\"peligroInminente\":true,\"justificacionOmision\":\"Motivo de emergencia\"}"}) {
             mockMvc.perform(put("/alma/atenciones-aph/{id}/triaje", id).header("Authorization", auth)

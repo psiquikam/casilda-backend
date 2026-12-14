@@ -10,10 +10,8 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,7 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 /** Historial de auditoría de atenciones APH. */
 @RestController
 @RequestMapping("/alma/auditoria")
-@ConditionalOnProperty(name = "app.alma.consulta-previa.habilitada", havingValue = "true")
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
 public class AuditoriaAlmaController {
@@ -32,7 +29,6 @@ public class AuditoriaAlmaController {
     private final UsuarioRepository usuarios;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'ALMA_COORDINACION')")
     @Operation(summary = "Consultar historial inmutable de una atención APH")
     public ResponseEntity<List<AuditoriaAlmaResponse>> consultar(
             @RequestParam(required = false) String tipoContexto,

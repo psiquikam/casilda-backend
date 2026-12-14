@@ -15,13 +15,22 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class EvidenciaAtencionAlmaService {
+    /** Límites acordados con el frontend (contrato de revisión de flujos, §3). */
+    static final int MAX_ARCHIVOS = 5;
+    static final long MAX_BYTES_ARCHIVO = 10L * 1024 * 1024;
+    static final long MAX_BYTES_TOTAL = 25L * 1024 * 1024;
+    private static final List<String> TIPOS_PERMITIDOS_ORDENADOS =
+            List.of("application/pdf", "image/jpeg", "image/png");
+    private static final Set<String> TIPOS_PERMITIDOS = Set.copyOf(TIPOS_PERMITIDOS_ORDENADOS);
     private final AtencionAlmaService atenciones;
     private final EvidenciaAtencionAlmaRepository evidencias;
     private final ReporteEvidenciaStorageService almacenamiento;
@@ -29,55 +38,86 @@ public class EvidenciaAtencionAlmaService {
     @Transactional
     public JsonNode adjuntar(String codigo, List<MultipartFile> archivos, Authentication auth) {
         AtencionAlmaAph atencion = editable(codigo, auth);
-        if (archivos == null || archivos.size() != 1) {
-            throw atenciones.validacion(Map.of("evidencias", "La atención admite un único archivo PDF."));
+        if (archivos == null || archivos.isEmpty()) {
+            throw atenciones.validacion(Map.of("evidencias", "Adjunte al menos un archivo."));
         }
-        MultipartFile archivo = archivos.getFirst();
-        if (archivo.getSize() > 10L * 1024 * 1024) {
-            throw new AtencionAlmaException(HttpStatus.PAYLOAD_TOO_LARGE, "EVIDENCIA_DEMASIADO_GRANDE",
-                    "El archivo no puede superar 10 MB.", Map.of());
+        List<EvidenciaAtencionAlma> guardadas = evidencias.findByAtencionIdOrderByIdAsc(atencion.getId());
+        if (guardadas.size() + archivos.size() > MAX_ARCHIVOS) {
+            throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "EVIDENCIAS_MAXIMO",
+                    "La atención admite máximo " + MAX_ARCHIVOS + " archivos.", Map.of("maximo", MAX_ARCHIVOS));
         }
-        if (evidencias.findByAtencionId(atencion.getId()).isPresent()) {
-            throw atenciones.validacion(Map.of("evidencias", "La atención admite un único archivo PDF."));
+        long total = guardadas.stream().mapToLong(EvidenciaAtencionAlma::getTamanoBytes).sum();
+        for (MultipartFile archivo : archivos) {
+            String nombre = archivo.getOriginalFilename() == null ? "" : archivo.getOriginalFilename();
+            if (archivo.isEmpty()) {
+                throw atenciones.validacion(Map.of("evidencias", "El archivo está vacío."));
+            }
+            if (archivo.getSize() > MAX_BYTES_ARCHIVO) {
+                throw new AtencionAlmaException(HttpStatus.PAYLOAD_TOO_LARGE, "EVIDENCIA_DEMASIADO_GRANDE",
+                        "Cada archivo puede pesar máximo 10 MB.",
+                        Map.of("maximoBytes", MAX_BYTES_ARCHIVO, "nombre", nombre));
+            }
+            String tipo = archivo.getContentType() == null ? "" : archivo.getContentType().toLowerCase(Locale.ROOT);
+            if (!TIPOS_PERMITIDOS.contains(tipo)) {
+                throw tipoNoPermitido(nombre);
+            }
+            if (nombre.length() > 255) {
+                throw atenciones.validacion(Map.of("evidencias", "El nombre del archivo supera 255 caracteres."));
+            }
+            total += archivo.getSize();
         }
-        if (!"application/pdf".equalsIgnoreCase(archivo.getContentType())) {
-            throw atenciones.validacion(Map.of("evidencias", "Seleccione un archivo PDF."));
+        if (total > MAX_BYTES_TOTAL) {
+            throw new AtencionAlmaException(HttpStatus.PAYLOAD_TOO_LARGE, "EVIDENCIAS_TOTAL_EXCEDIDO",
+                    "Las evidencias de la atención no pueden superar 25 MB en total.",
+                    Map.of("maximoBytes", MAX_BYTES_TOTAL));
         }
-        ReporteEvidenciaStorageService.StoredEvidence guardado;
-        try {
-            guardado = almacenamiento.guardar(archivo);
-        } catch (IllegalArgumentException ex) {
-            throw atenciones.validacion(Map.of("evidencias", ex.getMessage()));
-        }
+
+        // Todo o nada: si la transacción no confirma, se borran del disco los archivos ya copiados.
+        List<String> almacenados = new ArrayList<>();
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int estado) {
                 if (estado != STATUS_COMMITTED) {
-                    almacenamiento.eliminar(guardado.nombreAlmacenado());
+                    almacenados.forEach(almacenamiento::eliminar);
                 }
             }
         });
-        if (guardado.nombreOriginal().length() > 255) {
-            throw atenciones.validacion(Map.of("evidencias", "El nombre del archivo supera 255 caracteres."));
-        }
         Instant ahora = Instant.now();
-        EvidenciaAtencionAlma evidencia = new EvidenciaAtencionAlma();
-        evidencia.setAtencion(atencion);
-        evidencia.setNombreOriginal(guardado.nombreOriginal());
-        evidencia.setNombreAlmacenado(guardado.nombreAlmacenado());
-        evidencia.setTipoContenido(guardado.tipoContenido());
-        evidencia.setTamanoBytes(guardado.tamanoBytes());
-        evidencia.setFechaRegistro(ahora);
-        evidencias.saveAndFlush(evidencia);
+        for (MultipartFile archivo : archivos) {
+            ReporteEvidenciaStorageService.StoredEvidence guardado;
+            try {
+                guardado = almacenamiento.guardar(archivo);
+            } catch (IllegalArgumentException ex) {
+                // El almacenamiento compara la firma del archivo con el tipo declarado.
+                throw tipoNoPermitido(archivo.getOriginalFilename() == null ? "" : archivo.getOriginalFilename());
+            }
+            almacenados.add(guardado.nombreAlmacenado());
+            EvidenciaAtencionAlma evidencia = new EvidenciaAtencionAlma();
+            evidencia.setAtencion(atencion);
+            evidencia.setNombreOriginal(guardado.nombreOriginal());
+            evidencia.setNombreAlmacenado(guardado.nombreAlmacenado());
+            evidencia.setTipoContenido(guardado.tipoContenido());
+            evidencia.setTamanoBytes(guardado.tamanoBytes());
+            evidencia.setFechaRegistro(ahora);
+            evidencias.save(evidencia);
+        }
+        evidencias.flush();
         actualizarAtencion(atencion, auth, ahora);
         return atenciones.respuesta(atencion, auth);
+    }
+
+    private AtencionAlmaException tipoNoPermitido(String nombre) {
+        return new AtencionAlmaException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "EVIDENCIA_TIPO_NO_PERMITIDO",
+                "Solo se admiten archivos PDF, JPG o PNG.",
+                Map.of("permitidos", TIPOS_PERMITIDOS_ORDENADOS, "nombre", nombre));
     }
 
     @Transactional
     public JsonNode eliminar(String codigo, String idEvidencia, Authentication auth) {
         AtencionAlmaAph atencion = editable(codigo, auth);
-        EvidenciaAtencionAlma evidencia = evidencias.findByAtencionId(atencion.getId())
+        EvidenciaAtencionAlma evidencia = evidencias.findByAtencionIdOrderByIdAsc(atencion.getId()).stream()
                 .filter(e -> ("EVI-%04d".formatted(e.getId())).equals(idEvidencia))
+                .findFirst()
                 .orElseThrow(() -> new AtencionAlmaException(HttpStatus.NOT_FOUND, "EVIDENCIA_NO_ENCONTRADA",
                         "No se encontró la evidencia.", Map.of()));
         evidencias.delete(evidencia);
@@ -93,7 +133,7 @@ public class EvidenciaAtencionAlmaService {
     }
 
     private AtencionAlmaAph editable(String codigo, Authentication auth) {
-        atenciones.verificarRol(auth, Set.of("ADMIN", "COORDINADOR", "TECNICO_APH"));
+        atenciones.verificarRol(auth, RolesAlma.OPERACION_APH);
         AtencionAlmaAph atencion = atenciones.buscar(codigo, true);
         atenciones.verificarPropiedad(atencion, auth);
         if (!Set.of("BORRADOR", "EN_GESTION_APH").contains(atencion.getEstado())) {

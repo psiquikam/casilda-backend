@@ -56,7 +56,8 @@ public class CasosActivosPsicologiaService {
                        resultado.profesional, resultado.seguimientos, resultado.proximocontrol
                 FROM (
                     SELECT c.codigo, c.estado, c.fechaapertura AS apertura, u.nombre AS profesional,
-                           0::bigint AS seguimientos, c.proximocontrol
+                           (SELECT count(*) FROM seguimientocasopsicologia s
+                            WHERE s.idcasopsicologia = c.id) AS seguimientos, c.proximocontrol
                     FROM casopsicologia c
                     JOIN tipoidentificacion ti ON ti.id = c.idtipoidentificacion
                     JOIN usuario u ON u.id = c.idprofesional

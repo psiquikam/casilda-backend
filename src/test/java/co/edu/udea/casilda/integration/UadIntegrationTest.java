@@ -252,7 +252,7 @@ class UadIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(get("/uad/casos").header("Authorization", bearer("admin@udea.edu.co"))).andExpect(status().isForbidden());
         mockMvc.perform(get("/uad/casos").header("Authorization", bearer("uad.coord@udea.edu.co"))).andExpect(status().isForbidden());
         // Sin sesión: denegado.
-        mockMvc.perform(get("/uad/noticias").param("tipo", "NDA")).andExpect(status().isForbidden());
-        mockMvc.perform(get("/uad/casos")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/uad/noticias").param("tipo", "NDA")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/uad/casos")).andExpect(status().isUnauthorized());
     }
 }

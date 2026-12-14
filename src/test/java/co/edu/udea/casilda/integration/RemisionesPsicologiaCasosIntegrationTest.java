@@ -57,6 +57,7 @@ class RemisionesPsicologiaCasosIntegrationTest extends IntegrationTestBase {
             jdbc.execute(sql);
             jdbc.execute(sql);
         }
+        aplicarRolesLineaAlma(dataSource);
     }
 
     @Test
@@ -82,9 +83,16 @@ class RemisionesPsicologiaCasosIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isUnprocessableEntity());
         jdbc.update("UPDATE atencionalmaaph SET fechaderivacion=NULL,estado='BORRADOR' WHERE codigo='ALMA-2091-000001'");
         entityManager.clear();
+        // Sin derivación a Psicología, quien tiene ALMA_PSICOLOGIA lee las remisiones pero no las gestiona.
         mockMvc.perform(get("/alma/derivaciones/internas").header("Authorization", profesional)
                         .param("tipoContexto", "ATENCION_APH").param("idContexto", "ALMA-2091-000001"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/alma/derivaciones/internas").header("Authorization", profesional)
+                        .contentType(APPLICATION_JSON).content("""
+                                {"tipoContexto":"ATENCION_APH","idContexto":"ALMA-2091-000001","destino":"SPYB",
+                                 "motivo":"Motivo ficticio","peligroInminente":true}
+                                """))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
     }
 
     @Test
@@ -152,9 +160,13 @@ class RemisionesPsicologiaCasosIntegrationTest extends IntegrationTestBase {
                 WHERE codigocasopsicologia='CAS-2091-000001'
                   AND created_by='profesional@udea.edu.co' AND created_at IS NOT NULL
                 """, Integer.class));
+        // REVISOR lee las remisiones del caso, pero no las modifica.
         mockMvc.perform(get("/alma/rutas-externas").header("Authorization", bearer("revisor@udea.edu.co"))
                         .param("tipoContexto", "CASO").param("idContexto", "CAS-2091-000001"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)));
+        mockMvc.perform(post("/alma/rutas-externas").header("Authorization", bearer("revisor@udea.edu.co"))
+                        .contentType(APPLICATION_JSON).content("{}"))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
         mockMvc.perform(get("/alma/rutas-externas").header("Authorization", profesional)
                         .param("tipoContexto", "CASO").param("idContexto", "CAS-INEXISTENTE"))
                 .andExpect(status().isNotFound());

@@ -50,7 +50,7 @@ public class AtencionAlmaController {
     }
 
     @PostMapping(value = "/{idAtencion}/evidencias", consumes = "multipart/form-data")
-    @Operation(summary = "Adjuntar un PDF a la atención APH")
+    @Operation(summary = "Adjuntar evidencias (PDF, JPG o PNG) a la atención APH")
     public ResponseEntity<JsonNode> adjuntarEvidencia(@PathVariable String idAtencion,
             @RequestPart(value = "evidencias", required = false) List<MultipartFile> archivos, Authentication auth) {
         return ResponseEntity.status(HttpStatus.CREATED).body(evidencias.adjuntar(idAtencion, archivos, auth));

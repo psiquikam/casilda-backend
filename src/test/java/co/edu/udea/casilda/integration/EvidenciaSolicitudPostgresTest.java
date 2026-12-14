@@ -93,7 +93,7 @@ class EvidenciaSolicitudPostgresTest extends IntegrationTestSupport {
                         .header("Authorization", usuario))
                 .andExpect(status().isNotFound());
         mockMvc.perform(get(ruta))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
 
         mockMvc.perform(multipart(ruta)
                         .file(new MockMultipartFile("archivos", "segundo.pdf", "application/pdf", pdf))

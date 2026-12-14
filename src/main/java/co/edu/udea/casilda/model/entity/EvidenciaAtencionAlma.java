@@ -18,7 +18,7 @@ public class EvidenciaAtencionAlma extends Auditable {
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "idatencion", nullable = false, unique = true)
+    @JoinColumn(name = "idatencion", nullable = false)
     private AtencionAlmaAph atencion;
 
     @Column(name = "nombreoriginal", nullable = false, length = 255)

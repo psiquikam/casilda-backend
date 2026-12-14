@@ -46,7 +46,7 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
                 .replace("\nBEGIN;\n", "\n").replace("\nCOMMIT;", "\n");
         jdbc.execute(migracionCampos);
         jdbc.execute(migracionCampos);
-        int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='TECNICO_APH'", Integer.class);
+        int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='ALMA_APH'", Integer.class);
         for (int id : new int[]{9701, 9702}) {
             jdbc.update("""
                     INSERT INTO usuario (id,email,password,nombre,activo,fechacreacion,fechaactualizacion,idrol)
@@ -55,6 +55,7 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
                     """, id, "derivacion" + id + "@example.edu.co", "Tecnico " + id, rol);
             jdbc.update("INSERT INTO usuariorol (idusuario,idrol) VALUES (?,?)", id, rol);
         }
+        aplicarRolesLineaAlma(dataSource);
     }
 
     @Test
@@ -264,18 +265,22 @@ class DerivacionInternaAlmaIntegrationTest extends IntegrationTestBase {
         String atencion = crearAtencion(auth);
         String payload = solicitud(atencion, "EA", false, CONSENTIMIENTO);
         mockMvc.perform(post("/alma/derivaciones/internas").contentType(APPLICATION_JSON).content(payload))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         for (String noAutorizado : new String[]{otro, revisor}) {
             mockMvc.perform(post("/alma/derivaciones/internas").header("Authorization", noAutorizado)
                             .contentType(APPLICATION_JSON).content(payload)).andExpect(status().isForbidden());
-            mockMvc.perform(get("/alma/derivaciones/internas").header("Authorization", noAutorizado)
-                            .param("tipoContexto", "ATENCION_APH").param("idContexto", atencion))
-                    .andExpect(status().isForbidden());
         }
+        mockMvc.perform(get("/alma/derivaciones/internas").header("Authorization", otro)
+                        .param("tipoContexto", "ATENCION_APH").param("idContexto", atencion))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/alma/derivaciones/internas").header("Authorization", revisor)
+                        .param("tipoContexto", "ATENCION_APH").param("idContexto", atencion))
+                .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(0)));
         mockMvc.perform(post("/alma/derivaciones/internas").header("Authorization", admin)
                         .contentType(APPLICATION_JSON).content(payload)).andExpect(status().isCreated());
+        // REVISOR lee la atención completa, con sus remisiones (solo lectura).
         mockMvc.perform(get("/alma/atenciones-aph/{id}", atencion).header("Authorization", revisor))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.derivaciones", hasSize(0)));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.derivaciones", hasSize(1)));
         mockMvc.perform(get("/alma/atenciones-aph/{id}", atencion).header("Authorization", admin))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.derivaciones", hasSize(1)));
     }

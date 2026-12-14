@@ -98,7 +98,7 @@ class CatalogoAlmaIntegrationTest extends IntegrationTestBase {
         seed.execute(dataSource);
         String auth = bearer("profesional@udea.edu.co");
         mockMvc.perform(get("/alma/catalogos/dimensiones-salud-mental"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(get("/alma/catalogos/dimensiones-salud-mental").header("Authorization", auth))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(15)))
@@ -171,7 +171,7 @@ class CatalogoAlmaIntegrationTest extends IntegrationTestBase {
         assertEquals(51, jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM catalogoalmaitem WHERE activo = true", Integer.class));
 
-        mockMvc.perform(get("/alma/catalogos/estratos")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/alma/catalogos/estratos")).andExpect(status().isUnauthorized());
         String auth = bearer("user@udea.edu.co");
         mockMvc.perform(get("/alma/catalogos/estratos").header("Authorization", auth))
                 .andExpect(status().isOk())

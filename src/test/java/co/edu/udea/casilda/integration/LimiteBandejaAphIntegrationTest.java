@@ -23,8 +23,8 @@ class LimiteBandejaAphIntegrationTest extends IntegrationTestBase {
         new ResourceDatabasePopulator(new FileSystemResource("database/update_permisos_bandeja_aph.sql"))
                 .execute(dataSource);
         String admin = bearer("admin@udea.edu.co");
-        String coordinador = bearer("coordinador@udea.edu.co");
-        jdbc.update("DELETE FROM limitebandejaaph WHERE idusuario IN (1,2)");
+        String revisor = bearer("revisor@udea.edu.co");
+        jdbc.update("DELETE FROM limitebandejaaph WHERE idusuario IN (1,4)");
         try {
             for (int i = 0; i < 60; i++) {
                 mockMvc.perform(get("/alma/bandeja/aph").header("Authorization", admin))
@@ -33,7 +33,7 @@ class LimiteBandejaAphIntegrationTest extends IntegrationTestBase {
             mockMvc.perform(get("/alma/bandeja/aph").header("Authorization", admin))
                     .andExpect(status().isTooManyRequests())
                     .andExpect(jsonPath("$.codigo").value("LIMITE_CONSULTAS"));
-            mockMvc.perform(get("/alma/bandeja/aph").header("Authorization", coordinador))
+            mockMvc.perform(get("/alma/bandeja/aph").header("Authorization", revisor))
                     .andExpect(status().isOk());
             assertEquals(60, jdbc.queryForObject("SELECT cantidad FROM limitebandejaaph WHERE idusuario=1", Integer.class));
             jdbc.update("UPDATE limitebandejaaph SET inicio=clock_timestamp()-interval '2 minutes' WHERE idusuario=1");
@@ -41,7 +41,7 @@ class LimiteBandejaAphIntegrationTest extends IntegrationTestBase {
                     .andExpect(status().isOk());
             assertEquals(1, jdbc.queryForObject("SELECT cantidad FROM limitebandejaaph WHERE idusuario=1", Integer.class));
         } finally {
-            jdbc.update("DELETE FROM limitebandejaaph WHERE idusuario IN (1,2)");
+            jdbc.update("DELETE FROM limitebandejaaph WHERE idusuario IN (1,4)");
         }
     }
 }

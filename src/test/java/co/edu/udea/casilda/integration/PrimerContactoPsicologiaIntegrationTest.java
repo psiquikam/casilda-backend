@@ -55,6 +55,7 @@ class PrimerContactoPsicologiaIntegrationTest extends IntegrationTestBase {
                 VALUES ('textos-consentimiento','contacto-test','Texto de prueba',true)
                 ON CONFLICT (catalogo,codigo) DO UPDATE SET activo=true
                 """);
+        aplicarRolesLineaAlma(dataSource);
     }
 
     private void novedad(String codigo, String documento, Long tomador) {
@@ -322,21 +323,22 @@ class PrimerContactoPsicologiaIntegrationTest extends IntegrationTestBase {
     void admiteRolesDeEscrituraYDeniegaOtrosRoles() throws Exception {
         novedad("ALMA-2090-000012", "1234567895", 2L);
         novedad("ALMA-2090-000013", "1234567896", 3L);
+        // El COORDINADOR genérico ya no escribe en Psicología, aunque la novedad figure a su nombre.
         registrar("ALMA-2090-000012", bearer("coordinador@udea.edu.co"), REQUEST)
-                .andExpect(status().isCreated());
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
         registrar("ALMA-2090-000013", bearer("profesional@udea.edu.co"), REQUEST)
                 .andExpect(status().isCreated());
         registrar("ALMA-2090-000013", bearer("user@udea.edu.co"), REQUEST).andExpect(status().isForbidden());
         jdbc.update("""
                 INSERT INTO usuario (id,email,password,nombre,activo,fechacreacion,fechaactualizacion,idrol)
                 SELECT 9864,'tecnico.contacto@example.test',u.password,'Técnico de prueba',true,now(),now(),r.id
-                FROM usuario u JOIN rol r ON r.codigo='TECNICO_APH' WHERE u.id=1
+                FROM usuario u JOIN rol r ON r.codigo='ALMA_APH' WHERE u.id=1
                 """);
-        jdbc.update("INSERT INTO usuariorol (idusuario,idrol) SELECT 9864,id FROM rol WHERE codigo='TECNICO_APH'");
+        jdbc.update("INSERT INTO usuariorol (idusuario,idrol) SELECT 9864,id FROM rol WHERE codigo='ALMA_APH'");
         registrar("ALMA-2090-000013", bearer("tecnico.contacto@example.test"), REQUEST)
                 .andExpect(status().isForbidden());
         mockMvc.perform(post("/alma/psicologia/novedades/ALMA-2090-000013/primer-contacto")
                         .contentType(APPLICATION_JSON).content(REQUEST))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 }

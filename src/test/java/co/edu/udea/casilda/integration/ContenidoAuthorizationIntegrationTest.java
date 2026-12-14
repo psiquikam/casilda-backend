@@ -51,7 +51,7 @@ class ContenidoAuthorizationIntegrationTest extends IntegrationTestBase {
     @Test
     void listadoAdministrativoSinTokenEsRechazado() throws Exception {
         mockMvc.perform(get("/contenidos"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @ParameterizedTest

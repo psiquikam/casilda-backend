@@ -54,6 +54,7 @@ class RecontactoPsicologiaIntegrationTest extends IntegrationTestBase {
                 VALUES ('CAS-2090-000001',1,'ABIERTO','MEDIA',1,'100000002',NULL,1,now(),now()),
                        ('CAS-2090-000002',1,'CERRADO','MEDIA',1,'100000002',NULL,1,now(),now())
                 """);
+        aplicarRolesLineaAlma(dataSource);
     }
 
     private org.springframework.test.web.servlet.ResultActions resolver(String token, String cuerpo) throws Exception {
@@ -125,9 +126,9 @@ class RecontactoPsicologiaIntegrationTest extends IntegrationTestBase {
         jdbc.update("""
                 INSERT INTO usuario (id,email,password,nombre,activo,fechacreacion,fechaactualizacion,idrol)
                 SELECT 9864,'tecnico.recontacto@example.test',u.password,'Técnico de prueba',true,now(),now(),r.id
-                FROM usuario u JOIN rol r ON r.codigo='TECNICO_APH' WHERE u.id=1
+                FROM usuario u JOIN rol r ON r.codigo='ALMA_APH' WHERE u.id=1
                 """);
-        jdbc.update("INSERT INTO usuariorol (idusuario,idrol) SELECT 9864,id FROM rol WHERE codigo='TECNICO_APH'");
+        jdbc.update("INSERT INTO usuariorol (idusuario,idrol) SELECT 9864,id FROM rol WHERE codigo='ALMA_APH'");
         jdbc.update("UPDATE atencionalmaaph SET idusuariotomador=9864 WHERE codigo=?", ATENCION);
         resolver(admin, """
                 {"version":4,"decision":"CONTENCION_PUNTUAL","numeroCaso":"CAS-2090-000002",
