@@ -59,6 +59,11 @@ public class SeguimientoCasoPsicologia extends Auditable {
     @Column(name = "recordatoriofechaenvio")
     private Instant recordatorioFechaEnvio;
 
+    /** Formulario Violeta tal como quedó en este control. Nulo en los seguimientos sin registro. */
+    @org.hibernate.annotations.JdbcTypeCode(org.hibernate.type.SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb", updatable = false)
+    private com.fasterxml.jackson.databind.JsonNode registro;
+
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "idautor", nullable = false, updatable = false)
     private Usuario autor;

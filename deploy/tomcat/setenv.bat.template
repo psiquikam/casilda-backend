@@ -23,6 +23,10 @@ REM Consulta previa de personas: encendida por defecto; "false" la apaga (la rut
 set "APP_ALMA_CONSULTA_PREVIA_HABILITADA=true"
 REM Intentos de contacto de Psicologia antes del cierre por no contacto.
 set "APP_ALMA_PSICOLOGIA_MAX_INTENTOS=5"
+REM Reglas de la fase 3: van encendidas junto con las banderas homonimas del frontend (contactoEfectivo, controlesVioleta, seguimientosEnBandeja).
+set "APP_ALMA_FASE3_CONTACTO_EFECTIVO=true"
+set "APP_ALMA_FASE3_CONTROLES_VIOLETA=true"
+set "APP_ALMA_FASE3_SEGUIMIENTOS_EN_BANDEJA=true"
 REM Evidencias de reportes y de atenciones APH: directorio persistente, privado y con respaldo.
 set "APP_REPORTES_EVIDENCIAS_DIRECTORIO=C:\casilda\uploads\reportes"
 REM Origenes del frontend separados por coma. No usar * ni localhost en produccion.

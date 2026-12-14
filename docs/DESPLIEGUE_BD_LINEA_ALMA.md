@@ -54,9 +54,16 @@ igual, sin `-1`. Si un script falla, no seguir con el siguiente.
 | 14 | `insert_catalogos_primer_contacto_psicologia.sql` | Catálogos del primer contacto (provisionales) | Paso 4 |
 | 15 | `update_roles_catalogo_linea_alma.sql` | Roles `ALMA_APH`, `ALMA_PSICOLOGIA`, `ALMA_COORDINACION`, `EA_COORDINACION` y matriz de permisos vigente de `/alma/*`. Si crea `EA_COORDINACION`, también le da `POST /alma/remisiones-aph`: los pasos 1 y 3 solo conceden esa ruta a los roles que ya existen cuando corren | Todos los pasos anteriores que tocan permisos (1, 3, 4, 5, 7, 8) |
 | 16 | `update_ciclo_caso_psicologia.sql` | Seguimientos, cierre, PDF y agenda del caso; catálogo `motivos-cierre-psicologia` (provisional) y sus permisos | Pasos 4 y 15 |
+| 17 | `update_fase3_formulario_violeta.sql` | Fase 3: columnas `grupo` y `padre` de los catálogos, origen de las remisiones (`perfilorigen`, autor, `numerocontrol`, `entidadotra`), `registro` de los seguimientos, tabla `diagnosticoalma`, presunto agresor a cuatro campos, catálogos de la caracterización ampliada, violencias y evaluación (provisionales) y permisos de las rutas nuevas | Pasos 4, 5, 15 y 16 |
 
 Notas:
 
+- **Paso 17.** Los catálogos que carga salen del mock del frontend y son provisionales hasta que
+  Línea Alma responda P-09. Los códigos de `unidades-academicas` y `programas` son de demostración.
+  La tabla `diagnosticoalma` queda con ocho diagnósticos de prueba: el catálogo CIE-10 oficial se
+  carga aparte, con `INSERT INTO diagnosticoalma (codigo, nombre, activo) ... ON CONFLICT (codigo) DO UPDATE`
+  desde el archivo que entregue la Universidad (código sin punto, como `F411`). El script parte en
+  cuatro campos el nombre del presunto agresor ya guardado; repetirlo no cambia nada.
 - **Paso 11.** El hotfix reemplaza catálogos compartidos con otros módulos (sexo, orientación sexual,
   identidad de género, campus, régimen y EPS). En QA ya está aplicado. En una base nueva se ejecuta en
   una ventana de mantenimiento. La prueba de la secuencia no lo incluye; tiene la suya
@@ -73,10 +80,21 @@ Notas:
 
 ## Después de la lista
 
-1. **Asignar roles a las personas.** Ningún script asigna usuarios. Quien era `TECNICO_APH` conserva
-   su asignación como `ALMA_APH`. Las psicólogas que operaban con `PROFESIONAL` necesitan además
-   `ALMA_PSICOLOGIA`; quien coordina Línea Alma necesita `ALMA_COORDINACION` (solo lectura). Sin ese
-   paso, `PROFESIONAL` y `COORDINADOR` reciben 403 en todo `/alma/*`.
+1. **Asignar roles a las personas.** Ningún script de la lista asigna usuarios. Quien era
+   `TECNICO_APH` conserva su asignación como `ALMA_APH`. Las psicólogas que operaban con `PROFESIONAL`
+   necesitan además `ALMA_PSICOLOGIA`; quien coordina Línea Alma necesita `ALMA_COORDINACION` (solo
+   lectura) y quien audita, `REVISOR` (solo lectura, con acceso a la auditoría). Sin ese paso,
+   `PROFESIONAL` y `COORDINADOR` reciben 403 en todo `/alma/*`. Hay dos formas de hacerlo:
+   - **Desde la aplicación.** Un `ADMIN` asigna estos roles en la gestión de usuarios (alta y
+     edición). No hay lista blanca de roles: la pantalla ofrece todos los de `GET /maestros/roles` y
+     una persona puede tener varios.
+   - **Carga inicial por lista de correos.** `plantilla_asignacion_roles_linea_alma.sql` es una
+     plantilla sin datos reales. Se copia fuera del repositorio, se reemplaza el bloque «LISTA» y se
+     ejecuta con `psql -1 -v ON_ERROR_STOP=1 -f` después del paso 15. Solo agrega asignaciones de
+     `ALMA_APH`, `ALMA_PSICOLOGIA`, `ALMA_COORDINACION` y `REVISOR`; no crea usuarios ni quita roles.
+     Se detiene sin cambiar nada si un correo no existe, si el usuario está inactivo o si quedan
+     correos de ejemplo. Se puede repetir con la misma lista. La copia con correos reales no se sube
+     al repositorio.
 2. **Texto de consentimiento.** Debe existir un texto activo en el catálogo `textos-consentimiento`.
    El texto oficial está pendiente de revisión jurídica y no lo carga ningún script de esta lista.
    Solo para QA existe `qa_borrador_texto_consentimiento_alma.sql`, marcado «BORRADOR QA, sin validez».
@@ -87,6 +105,9 @@ Notas:
    |----------|-------|----------|
    | `APP_ALMA_CONSULTA_PREVIA_HABILITADA` | `true` (por defecto) | Consulta previa de personas. `false` la apaga y la ruta responde 404. La auditoría no depende de esta variable |
    | `APP_ALMA_PSICOLOGIA_MAX_INTENTOS` | `5` (por defecto) | Intentos de contacto antes del cierre por no contacto |
+   | `APP_ALMA_FASE3_CONTACTO_EFECTIVO` | `false` (por defecto) | Exige iniciar la atención antes del primer contacto y de las remisiones de Psicología. Se enciende junto con la bandera `contactoEfectivo` del frontend |
+   | `APP_ALMA_FASE3_CONTROLES_VIOLETA` | `false` (por defecto) | Rechaza con 409 una remisión al mismo destino que otra abierta. Se enciende junto con `controlesVioleta` |
+   | `APP_ALMA_FASE3_SEGUIMIENTOS_EN_BANDEJA` | `false` (por defecto) | Suma los controles programados a la bandeja de Psicología y admite el filtro `tipo`. Se enciende junto con `seguimientosEnBandeja` |
    | `APP_REPORTES_EVIDENCIAS_DIRECTORIO` | Ruta absoluta, persistente y privada | Evidencias de reportes y de atenciones APH. Debe quedar en el respaldo |
    | `APP_CORS_ALLOWED_ORIGINS` | Orígenes del frontend, separados por coma | Sin `*` ni `localhost` en producción |
    | `LOGGING_LEVEL_ORG_HIBERNATE_SQL`, `LOGGING_LEVEL_ORG_HIBERNATE_ORM_JDBC_BIND` | `WARN` | Las sentencias SQL y sus parámetros no van al log en producción |

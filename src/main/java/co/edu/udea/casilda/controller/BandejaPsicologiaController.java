@@ -36,9 +36,10 @@ public class BandejaPsicologiaController {
     public ResponseEntity<BandejaPsicologiaResponse> listar(
             @RequestParam(required = false) String estado, @RequestParam(required = false) String triaje,
             @RequestParam(required = false) String semaforo, @RequestParam(required = false) String documento,
+            @RequestParam(required = false) String tipo, @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size,
             Authentication auth) {
-        return ResponseEntity.ok(service.listar(estado, triaje, semaforo, documento, page, size, auth));
+        return ResponseEntity.ok(service.listar(estado, triaje, semaforo, documento, tipo, sort, page, size, auth));
     }
 
     @PostMapping("/{idAtencion}/tomar")

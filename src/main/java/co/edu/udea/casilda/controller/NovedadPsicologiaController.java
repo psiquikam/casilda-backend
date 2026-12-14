@@ -64,6 +64,21 @@ public class NovedadPsicologiaController {
         return ResponseEntity.status(HttpStatus.CREATED).body(primerContacto.registrar(idAtencion, request, auth));
     }
 
+    @PostMapping("/{idAtencion}/iniciar-atencion")
+    @Operation(summary = "Iniciar la atención después de un contacto efectivo")
+    public ResponseEntity<JsonNode> iniciarAtencion(@PathVariable String idAtencion,
+                                                    @RequestBody JsonNode request, Authentication auth) {
+        return ResponseEntity.ok(service.iniciarAtencion(idAtencion, request, auth));
+    }
+
+    @PostMapping("/{idAtencion}/reserva-caso")
+    @Operation(summary = "Reservar el número del caso antes del primer contacto")
+    public ResponseEntity<Map<String, String>> reservarCaso(@PathVariable String idAtencion, Authentication auth) {
+        var reserva = service.reservarCaso(idAtencion, auth);
+        return ResponseEntity.status(reserva.creada() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(Map.of("numeroCaso", reserva.numeroCaso()));
+    }
+
     @ExceptionHandler(AtencionAlmaException.class)
     public ResponseEntity<Map<String, Object>> error(AtencionAlmaException ex) {
         return ResponseEntity.status(ex.getStatus()).body(Map.of(

@@ -39,7 +39,7 @@ public class DerivacionInternaAlmaService {
     public DerivacionInternaAlmaResponse crear(JsonNode request, Authentication auth) {
         atencionService.verificarRol(auth, RolesAlma.ESCRITURA_REMISIONES);
         ObjectNode datos = atencionService.comprobarObjeto(request, "", Set.of("tipoContexto", "idContexto",
-                "destino", "motivo", "peligroInminente", "consentimiento"));
+                "destino", "motivo", "peligroInminente", "consentimiento", "perfilOrigen", "numeroControl"));
         for (String campo : List.of("tipoContexto", "idContexto", "destino", "motivo")) {
             atencionService.validarTipo(datos, campo, JsonNode::isTextual, "");
         }
@@ -69,8 +69,21 @@ public class DerivacionInternaAlmaService {
         if ((!contextoAph && !peligro && !sinDerivacion) || (consentimiento != null && !consentimiento.isNull())) {
             atencionService.validarConsentimiento(consentimiento, ahora, false);
         }
+        var origen = contextos.origen(datos, contexto, auth);
+        if (contextos.rechazarDuplicadas() && !sinDerivacion) {
+            // «No acepta» y «No aplica» son constancias: nunca chocan.
+            enAmbito(contextos.ambito(contexto), contexto).stream()
+                    .filter(d -> destino.equals(d.getDestino())
+                            && !Set.of("CERRADA", "RECHAZADA").contains(d.getEstado()))
+                    .findFirst().ifPresent(d -> {
+                        throw contextos.remisionYaAbierta("DER-%04d".formatted(d.getId()), d.getPerfilOrigen());
+                    });
+        }
         DerivacionInternaAlma derivacion = new DerivacionInternaAlma();
         contexto.asociar(derivacion);
+        derivacion.setAutor(origen.autor());
+        derivacion.setPerfilOrigen(origen.perfil());
+        derivacion.setNumeroControl(origen.numeroControl());
         derivacion.setDestino(destino);
         derivacion.setMotivo(StringUtils.hasText(motivo) ? motivo : null);
         derivacion.setPeligroInminente(peligro);
@@ -89,10 +102,27 @@ public class DerivacionInternaAlmaService {
         var resultados = contexto.atencion() != null
                 ? derivaciones.findByAtencionIdOrderByIdAsc(contexto.atencion().getId())
                 : contexto.idCasoPsicologia() != null
-                ? derivaciones.findByIdCasoPsicologiaOrderByIdAsc(contexto.idCasoPsicologia())
+                // Con contexto CASO se incluyen las remisiones de las atenciones vinculadas al caso.
+                ? enAmbito(contextos.ambito(contexto), contexto)
                 : derivaciones.findByCasoIdOrderByIdAsc(contexto.caso().getId());
         return resultados.stream()
                 .map(DerivacionInternaAlmaResponse::desde).toList();
+    }
+
+    private List<DerivacionInternaAlma> enAmbito(ContextoRemisionAlmaService.Ambito ambito,
+                                                  ContextoRemisionAlmaService.Contexto contexto) {
+        if (ambito.idCasoPsicologia() == null && contexto.atencion() == null) {
+            return derivaciones.findByCasoIdOrderByIdAsc(contexto.caso().getId());
+        }
+        List<DerivacionInternaAlma> todas = new java.util.ArrayList<>();
+        if (ambito.idCasoPsicologia() != null) {
+            todas.addAll(derivaciones.findByIdCasoPsicologiaOrderByIdAsc(ambito.idCasoPsicologia()));
+        }
+        if (!ambito.atenciones().isEmpty()) {
+            todas.addAll(derivaciones.findByAtencionIdInOrderByIdAsc(ambito.atenciones()));
+        }
+        todas.sort(java.util.Comparator.comparing(DerivacionInternaAlma::getId));
+        return todas;
     }
 
     @Transactional

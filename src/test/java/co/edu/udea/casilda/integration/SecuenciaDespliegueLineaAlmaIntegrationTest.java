@@ -54,7 +54,8 @@ class SecuenciaDespliegueLineaAlmaIntegrationTest {
             "update_contrato_front_linea_alma.sql",
             "insert_catalogos_primer_contacto_psicologia.sql",
             "update_roles_catalogo_linea_alma.sql",
-            "update_ciclo_caso_psicologia.sql");
+            "update_ciclo_caso_psicologia.sql",
+            "update_fase3_formulario_violeta.sql");
 
     // Contenedor propio, arrancado a mano como en IntegrationTestBase. No lo maneja @Testcontainers:
     // así sigue vivo cuando @DirtiesContext cierra el contexto y Hibernate borra el esquema.

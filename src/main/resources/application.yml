@@ -65,6 +65,12 @@ app:
     psicologia:
       # Intentos de contacto antes del cierre automático por no contacto.
       max-intentos: ${APP_ALMA_PSICOLOGIA_MAX_INTENTOS:5}
+    fase3:
+      # Reglas que cambian respuestas ya existentes. Apagadas por defecto: cada una se enciende
+      # junto con la bandera del mismo nombre en el frontend.
+      contacto-efectivo: ${APP_ALMA_FASE3_CONTACTO_EFECTIVO:false}
+      controles-violeta: ${APP_ALMA_FASE3_CONTROLES_VIOLETA:false}
+      seguimientos-en-bandeja: ${APP_ALMA_FASE3_SEGUIMIENTOS_EN_BANDEJA:false}
 
 logging:
   level:

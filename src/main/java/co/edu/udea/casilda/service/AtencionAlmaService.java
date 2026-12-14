@@ -572,6 +572,8 @@ public class AtencionAlmaService {
 
     ObjectNode respuesta(AtencionAlmaAph atencion, Authentication auth) {
         ObjectNode salida = ((ObjectNode) atencion.getDatos()).deepCopy();
+        // Bloque propio de Psicología (caracterización ampliada, contacto efectivo, reserva del caso).
+        salida.remove("psicologia");
         salida.put("idAtencion", codigo(atencion));
         salida.put("version", atencion.getVersion());
         salida.put("estado", atencion.getEstado());

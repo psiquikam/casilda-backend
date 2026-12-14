@@ -44,6 +44,13 @@ public class CasoPsicologiaController {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.registrarSeguimiento(numeroCaso, request, auth));
     }
 
+    @PostMapping("/{numeroCaso}/control/tomar")
+    @Operation(summary = "Tomar el control programado de un caso")
+    public ResponseEntity<JsonNode> tomarControl(@PathVariable String numeroCaso, @RequestBody JsonNode request,
+            Authentication auth) {
+        return ResponseEntity.ok(service.tomarControl(numeroCaso, request, auth));
+    }
+
     @PostMapping("/{numeroCaso}/cierre")
     @Operation(summary = "Cerrar el caso con un motivo del catálogo")
     public ResponseEntity<JsonNode> cerrar(@PathVariable String numeroCaso, @RequestBody JsonNode request,

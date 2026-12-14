@@ -23,6 +23,10 @@ export SPRING_JPA_SHOW_SQL="false"
 export APP_ALMA_CONSULTA_PREVIA_HABILITADA="true"
 # Intentos de contacto de Psicología antes del cierre por no contacto.
 export APP_ALMA_PSICOLOGIA_MAX_INTENTOS="5"
+# Reglas de la fase 3: van encendidas junto con las banderas homonimas del frontend (contactoEfectivo, controlesVioleta, seguimientosEnBandeja).
+export APP_ALMA_FASE3_CONTACTO_EFECTIVO="true"
+export APP_ALMA_FASE3_CONTROLES_VIOLETA="true"
+export APP_ALMA_FASE3_SEGUIMIENTOS_EN_BANDEJA="true"
 # Evidencias de reportes y de atenciones APH: directorio persistente, privado y con respaldo.
 # Sin esta variable se usa uploads/reportes relativo al directorio de trabajo de Tomcat.
 export APP_REPORTES_EVIDENCIAS_DIRECTORIO="/opt/casilda/uploads/reportes"

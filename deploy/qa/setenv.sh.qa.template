@@ -29,6 +29,10 @@ export APP_REPORTES_EVIDENCIAS_DIRECTORIO="/opt/casilda/uploads/reportes"
 export APP_ALMA_CONSULTA_PREVIA_HABILITADA="true"
 # Intentos de contacto de Psicología antes del cierre por no contacto.
 export APP_ALMA_PSICOLOGIA_MAX_INTENTOS="5"
+# Reglas de la fase 3: van encendidas junto con las banderas homonimas del frontend (contactoEfectivo, controlesVioleta, seguimientosEnBandeja).
+export APP_ALMA_FASE3_CONTACTO_EFECTIVO="true"
+export APP_ALMA_FASE3_CONTROLES_VIOLETA="true"
+export APP_ALMA_FASE3_SEGUIMIENTOS_EN_BANDEJA="true"
 
 export SERVER_FORWARD_HEADERS_STRATEGY="framework"
 # Mantener los orígenes separados por coma; localhost es solo para desarrollo contra QA.

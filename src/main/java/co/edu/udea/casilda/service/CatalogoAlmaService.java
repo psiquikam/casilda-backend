@@ -21,7 +21,12 @@ public class CatalogoAlmaService {
             TIPOS_IDENTIFICACION, "estratos", "parentescos-solicitante", "destinos-internos",
             "rutas-externas", "resultados-ruta-externa", "motivos-cierre-aph", "textos-consentimiento",
             "resultados-intento", "dimensiones-salud-mental", "vinculos-agresor",
-            "destinos-internos-aph", "identidades-genero", "vinculos-udea", "motivos-cierre-psicologia");
+            "destinos-internos-aph", "identidades-genero", "vinculos-udea", "motivos-cierre-psicologia",
+            // Formulario Violeta (fase 3). Contenido provisional hasta que producto entregue los oficiales.
+            "sexos", "orientaciones-sexuales", "estados-civiles", "escolaridades", "regimenes-salud", "eps",
+            "departamentos", "municipios", "sedes", "unidades-academicas", "programas", "discapacidades",
+            "tipos-violencia", "subtipos-violencia", "ambitos-hecho", "lugares-ocurrencia",
+            "actividades-misionales", "vinculos-agresor-udea", "tipos-diagnostico");
 
     private final CatalogoAlmaItemRepository catalogoRepository;
     private final TipoIdentificacionRepository tipoIdentificacionRepository;
@@ -40,7 +45,8 @@ public class CatalogoAlmaService {
         }
         return catalogoRepository.findByCatalogoOrderByIdAsc(nombre).stream()
                 .map(item -> CatalogoAlmaItemResponse.builder()
-                        .codigo(item.getCodigo()).etiqueta(item.getEtiqueta()).activo(item.getActivo()).build())
+                        .codigo(item.getCodigo()).etiqueta(item.getEtiqueta()).activo(item.getActivo())
+                        .grupo(item.getGrupo()).padre(item.getPadre()).build())
                 .toList();
     }
 }

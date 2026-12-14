@@ -33,4 +33,12 @@ public class CatalogoAlmaItem extends Auditable {
 
     @Column(nullable = false)
     private Boolean activo;
+
+    /** Agrupación dentro del mismo catálogo (por ejemplo CONVENIO_BIENESTAR en destinos-internos). */
+    @Column(length = 80)
+    private String grupo;
+
+    /** Código del ítem del que depende (municipio y departamento, programa y unidad, subtipo y tipo). */
+    @Column(length = 80)
+    private String padre;
 }
