@@ -15,10 +15,20 @@ export SPRING_JPA_HIBERNATE_DDL_AUTO="update"
 export SPRING_JPA_SHOW_SQL="false"
 export LOGGING_LEVEL_ORG_HIBERNATE_SQL="WARN"
 export LOGGING_LEVEL_ORG_HIBERNATE_TYPE_DESCRIPTOR_SQL_BASICBINDER="WARN"
+# Hibernate 6 escribe los parámetros de las sentencias con esta categoría.
+export LOGGING_LEVEL_ORG_HIBERNATE_ORM_JDBC_BIND="WARN"
 export LOGGING_LEVEL_CO_EDU_UDEA_CASILDA="INFO"
 
 # Imágenes de contenidos en el volumen EBS (escribible por el usuario tomcat)
 export APP_CONTENIDOS_IMAGENES_DIRECTORIO="/opt/casilda/uploads/contenidos"
+# Evidencias de reportes y de atenciones APH de Línea Alma: mismo volumen, cubierto por backup-uploads.sh.
+export APP_REPORTES_EVIDENCIAS_DIRECTORIO="/opt/casilda/uploads/reportes"
+
+# Línea Alma
+# Consulta previa de personas: encendida por defecto; "false" la apaga (la ruta responde 404).
+export APP_ALMA_CONSULTA_PREVIA_HABILITADA="true"
+# Intentos de contacto de Psicología antes del cierre por no contacto.
+export APP_ALMA_PSICOLOGIA_MAX_INTENTOS="5"
 
 export SERVER_FORWARD_HEADERS_STRATEGY="framework"
 # Mantener los orígenes separados por coma; localhost es solo para desarrollo contra QA.

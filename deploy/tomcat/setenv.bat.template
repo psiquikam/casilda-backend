@@ -18,5 +18,21 @@ set "SPRING_DATASOURCE_PASSWORD=CAMBIAR_ESTA_CLAVE"
 set "SPRING_JPA_HIBERNATE_DDL_AUTO=update"
 set "SPRING_JPA_SHOW_SQL=false"
 
+REM Linea Alma
+REM Consulta previa de personas: encendida por defecto; "false" la apaga (la ruta responde 404).
+set "APP_ALMA_CONSULTA_PREVIA_HABILITADA=true"
+REM Intentos de contacto de Psicologia antes del cierre por no contacto.
+set "APP_ALMA_PSICOLOGIA_MAX_INTENTOS=5"
+REM Evidencias de reportes y de atenciones APH: directorio persistente, privado y con respaldo.
+set "APP_REPORTES_EVIDENCIAS_DIRECTORIO=C:\casilda\uploads\reportes"
+REM Origenes del frontend separados por coma. No usar * ni localhost en produccion.
+set "APP_CORS_ALLOWED_ORIGINS=https://<ORIGEN_FRONTEND>"
+
+REM Logs: en produccion no se escriben las sentencias SQL ni sus parametros.
+set "LOGGING_LEVEL_ORG_HIBERNATE_SQL=WARN"
+set "LOGGING_LEVEL_ORG_HIBERNATE_ORM_JDBC_BIND=WARN"
+set "LOGGING_LEVEL_ORG_HIBERNATE_TYPE_DESCRIPTOR_SQL_BASICBINDER=WARN"
+set "LOGGING_LEVEL_CO_EDU_UDEA_CASILDA=INFO"
+
 set "JWT_SECRET=CAMBIAR_EN_PRODUCCION"
 set "JWT_EXPIRATION=86400000"

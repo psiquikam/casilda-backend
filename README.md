@@ -129,6 +129,15 @@ externas), pendiente de confirmación como catálogo oficial. El script valida l
 tipos 1: Interna y 2: Externa y falla si los IDs de instancia ya tienen datos
 diferentes; no modifica ni elimina otras instancias.
 
+### Despliegue de base de datos de Línea Alma
+
+El orden completo de los scripts de Línea Alma, con sus prerrequisitos, las variables de entorno y los
+pasos posteriores, está en `docs/DESPLIEGUE_BD_LINEA_ALMA.md`. Esa lista es la referencia para desplegar;
+los apartados siguientes explican cada script. Los roles vigentes del módulo son `ALMA_APH` (antes
+`TECNICO_APH`), `ALMA_PSICOLOGIA`, `ALMA_COORDINACION` (solo lectura), `REVISOR` (solo lectura) y
+`ADMIN`. `PROFESIONAL` y `COORDINADOR` ya no entran a `/alma/*`; la matriz la deja
+`database/update_roles_catalogo_linea_alma.sql`, que va después de cualquier script de permisos.
+
 ### Migración consolidada del feature APH
 
 Para desplegar el feature APH actual en una base existente, ejecutar
@@ -162,8 +171,8 @@ uno como migración de despliegue ni junto con el archivo consolidado.
 Para habilitar las nuevas variantes de Línea 123 en el catálogo de rutas externas,
 ejecutar `database/update_rutas_linea_123_alma.sql` después de cargar los catálogos
 APH y aplicar el hotfix de catálogos. El código anterior `LINEA_123` se conserva
-como dato histórico; solo las dos líneas de atención a mujeres y el código anterior
-admiten la excepción de consentimiento por peligro inminente.
+como dato histórico inactivo; solo las dos líneas de atención a mujeres admiten la
+excepción de consentimiento por peligro inminente.
 
 Después de esos scripts, ejecutar `database/update_contrato_front_linea_alma.sql`
 antes de habilitar el tráfico: alinea los códigos con el frontend, conserva inactivos
@@ -177,7 +186,7 @@ se registran cerradas para no impedir el cierre de la atención.
 Para habilitar novedades de remisiones y cierre de derivaciones internas, ejecutar
 `database/update_seguimientos_remisiones_alma.sql` antes de desplegar esta versión.
 Conserva las derivaciones existentes como `REGISTRADA` y registra los permisos de
-ADMIN y TECNICO_APH; volver a ejecutarlo si el rol técnico se crea después. La
+ADMIN y ALMA_APH; volver a ejecutarlo si el rol técnico se crea después. La
 tabla de seguimiento se crea en este paso para instalar sus restricciones e
 índices antes del arranque; Hibernate completa las columnas mapeadas. Las novedades
 y el cierre sobre una atención requieren que siga abierta y que el técnico
@@ -191,29 +200,31 @@ ejecutar después `database/update_evidencias_atencion_alma.sql` para sus permis
 Ambos scripts son idempotentes; ejecutarlos de nuevo si se crean después los roles.
 Las columnas de auditoría de las entidades mapeadas las agrega Hibernate; los
 registros anteriores pueden conservar esos campos vacíos.
-La atención APH admite un único PDF de hasta 10 MiB, en estado `BORRADOR` o
-`EN_GESTION_APH`. El archivo se guarda fuera de la raíz pública en
+La atención APH admite hasta 5 archivos (PDF, JPG o PNG) de máximo 10 MiB cada uno y
+25 MiB en total, en estado `BORRADOR` o `EN_GESTION_APH`. En bases existentes, ejecutar
+`database/update_evidencias_multiples_alma.sql` para quitar la restricción de un archivo
+por atención. El archivo se guarda fuera de la raíz pública en
 `app.reportes.evidencias.directorio`; ese directorio debe ser persistente y
 privado. Subirlo o eliminarlo incrementa la versión de la atención.
 El Tomcat embebido acepta descartar hasta 102 MiB de una solicitud rechazada para
-que el cliente pueda recibir el error 413; esto no aumenta el límite de 10 MiB
-por archivo. En un Tomcat externo, configurar
+que el cliente pueda recibir el error 413; esto no aumenta los límites de la
+atención APH. En un Tomcat externo, configurar
 `maxSwallowSize="106954752"` en el conector HTTP; la propiedad de Spring solo
 configura el Tomcat embebido.
 
 Las remisiones admiten contexto de atención y de caso propio o legado. Psicología
-(`PROFESIONAL`) y `ADMIN` pueden gestionarlas en cualquier caso, incluso cerrado;
+(`ALMA_PSICOLOGIA`) y `ADMIN` pueden gestionarlas en cualquier caso, incluso cerrado;
 Psicología puede gestionar remisiones de una atención derivada, aunque la novedad
 la haya tomado otro profesional. Las atenciones cerradas no admiten cambios. Los
 técnicos APH conservan el acceso a sus propias atenciones, no a contextos de caso.
 
-La migración consolidada crea el rol `TECNICO_APH` y los permisos vigentes de lectura
+La migración consolidada crea el rol `ALMA_APH` y los permisos vigentes de lectura
 de maestros para los roles que ya existan. El patrón `/maestros/**` cubre los GET
 actuales y futuros bajo ese prefijo, incluidos catálogos paginados; no agrega permisos
 de escritura ni de otras rutas.
 
 Para pruebas exclusivamente locales, `database/insert_usuario_prueba_tecnico_aph.sql`
-crea una cuenta sintética con el rol `TECNICO_APH`, copiando el hash de la cuenta
+crea una cuenta sintética con el rol `ALMA_APH`, copiando el hash de la cuenta
 de prueba `revisor1@udea.edu.co`. Verificar que esa cuenta sea de prueba y que se
 conozca su contraseña antes de ejecutarlo; el nuevo usuario tendrá la misma. El script
 no cambia cuentas existentes y falla si la cuenta sintética ya existe. No usarlo en QA
@@ -364,9 +375,10 @@ incluyen contenido clínico ni notas. Acceso restringido a `ADMIN` y
 No existe actualmente una operación de derivación sobre `CASO` ni de vinculación
 manual que permita generar los eventos `DERIVACION` y `VINCULACION` para ese contexto;
 quedan pendientes hasta definir esos flujos. El esquema y permisos quedan incluidos en
-`database/migration_alma_aph.sql`; configurar
-`app.alma.consulta-previa.habilitada=true`. Pueden acceder `ADMIN`, `TECNICO_APH`
-y `REVISOR` a la consulta previa, sujetos también a los permisos dinámicos. Ningún
+`database/migration_alma_aph.sql`. La consulta previa viene encendida;
+`APP_ALMA_CONSULTA_PREVIA_HABILITADA=false` la apaga sin afectar la auditoría. Pueden
+acceder `ADMIN`, `ALMA_APH`, `ALMA_PSICOLOGIA`, `ALMA_COORDINACION` y `REVISOR` a la
+consulta previa, sujetos también a los permisos dinámicos. Ningún
 endpoint devuelve notas clínicas en la bitácora.
 
 `POST /alma/contenciones-post-cierre` registra una nota en una atención APH nueva
@@ -374,9 +386,9 @@ para un caso cerrado de la misma persona, sin reabrirlo ni modificar el estado d
 la atención. Las notas aparecen en el detalle de la atención y la auditoría registra
 el evento sin incluir su contenido. Hibernate crea la tabla `contencionpostcierre`;
 el permiso queda incluido en `database/migration_alma_aph.sql`.
-Pueden registrar contenciones el técnico responsable y usuarios `PROFESIONAL` cuya
-persona tenga un registro individual en `profesional` con cargo `Psicóloga`. No se
-infiere la profesión por la pertenencia a una dupla o grupo profesional.
+Pueden registrar contenciones `ADMIN`, `ALMA_PSICOLOGIA` y el profesional APH
+responsable de la atención. Ya no se comprueba el cargo «Psicóloga»: el acceso lo da el
+rol. El caso puede ser uno legado cerrado o un caso `CAS-` de Psicología cerrado.
 Para preparar identidades sintéticas de Psicología y Jurídico, con membresía tanto
 en grupos especializados como en una dupla, ejecutar
 `database/insert_usuarios_prueba_profesionales_aph.sql` únicamente en local o QA
