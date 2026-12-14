@@ -4,13 +4,16 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.LocalDateTime;
@@ -151,6 +154,26 @@ public class GlobalExceptionHandler {
             DisabledException ex, WebRequest request) {
         ErrorResponse errorResponse = buildErrorResponse(HttpStatus.FORBIDDEN, "La cuenta de usuario está inactiva. Contacte al administrador.", request);
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorResponse);
+    }
+
+    /** Un JSON ilegible o con un formato de fecha distinto del contrato es un error del cliente, no del servidor. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleMensajeIlegible(
+            HttpMessageNotReadableException ex, WebRequest request) {
+        log.warn("Cuerpo ilegible en {}: {}", request.getDescription(false), ex.getMostSpecificCause().getMessage());
+        ErrorResponse errorResponse = buildErrorResponse(HttpStatus.BAD_REQUEST,
+                "Revise el formato de los datos enviados (por ejemplo, las fechas se escriben dd/MM/yyyy).", request);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    }
+
+    /** Falta una parte multipart o un parámetro obligatorio de la petición. */
+    @ExceptionHandler({MissingServletRequestPartException.class, MissingServletRequestParameterException.class})
+    public ResponseEntity<ErrorResponse> handleFaltaParte(Exception ex, WebRequest request) {
+        String parte = ex instanceof MissingServletRequestPartException p ? p.getRequestPartName()
+                : ((MissingServletRequestParameterException) ex).getParameterName();
+        ErrorResponse errorResponse = buildErrorResponse(HttpStatus.BAD_REQUEST,
+                "Falta el dato obligatorio «" + parte + "» en la petición.", request);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
     }
 
     @ExceptionHandler(Exception.class)
