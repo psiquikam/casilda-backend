@@ -11,7 +11,8 @@ public record ContencionPostCierreResponse(
     public static ContencionPostCierreResponse desde(ContencionPostCierre contencion) {
         return new ContencionPostCierreResponse(
                 "CON-%04d".formatted(contencion.getId()), contencion.getAtencion().getCodigo(),
-                contencion.getCaso().getCodigo(), "POST_CIERRE", contencion.getNota(),
+                contencion.getCasoPsicologia() != null ? contencion.getCasoPsicologia().getCodigo()
+                        : contencion.getCaso().getCodigo(), "POST_CIERRE", contencion.getNota(),
                 contencion.getFechaRegistro().atZone(ZoneId.of("America/Bogota")).toOffsetDateTime(),
                 contencion.getAutor().getNombre());
     }

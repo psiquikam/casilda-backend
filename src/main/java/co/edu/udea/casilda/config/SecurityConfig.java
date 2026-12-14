@@ -34,6 +34,7 @@ public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthFilter;
     private final UserDetailsService userDetailsService;
     private final DynamicEndpointAuthorizationManager dynamicEndpointAuthorizationManager;
+    private final RespuestaSeguridad respuestaSeguridad;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -57,6 +58,9 @@ public class SecurityConfig {
                         .access(dynamicEndpointAuthorizationManager::checkAsignarSolicitud)
                         .anyRequest().access(dynamicEndpointAuthorizationManager)
                 )
+                .exceptionHandling(errores -> errores
+                        .authenticationEntryPoint(respuestaSeguridad)
+                        .accessDeniedHandler(respuestaSeguridad))
                 .sessionManagement(session -> session
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )

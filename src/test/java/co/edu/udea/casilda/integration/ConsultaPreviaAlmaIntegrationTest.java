@@ -35,9 +35,9 @@ class ConsultaPreviaAlmaIntegrationTest extends IntegrationTestBase {
         jdbc.update("""
                 INSERT INTO usuario (id,email,password,nombre,activo,fechacreacion,fechaactualizacion,idrol)
                 SELECT 8701,'consulta.aph@example.edu.co',u.password,'Técnico de prueba',true,CURRENT_TIMESTAMP,
-                       CURRENT_TIMESTAMP,r.id FROM usuario u JOIN rol r ON r.codigo='TECNICO_APH' WHERE u.id=1
+                       CURRENT_TIMESTAMP,r.id FROM usuario u JOIN rol r ON r.codigo='ALMA_APH' WHERE u.id=1
                 """);
-        jdbc.update("INSERT INTO usuariorol (idusuario,idrol) SELECT 8701,id FROM rol WHERE codigo='TECNICO_APH'");
+        jdbc.update("INSERT INTO usuariorol (idusuario,idrol) SELECT 8701,id FROM rol WHERE codigo='ALMA_APH'");
         jdbc.update("INSERT INTO estadocaso (id,nombre) VALUES (8701,'Abierto activo'),(8702,'Cerrado')");
         jdbc.update("INSERT INTO estadocita (id,nombre) VALUES (8701,'Prueba')");
         jdbc.update("INSERT INTO regimen (id,nombre) VALUES (8701,'Prueba')");
@@ -278,7 +278,7 @@ class ConsultaPreviaAlmaIntegrationTest extends IntegrationTestBase {
 
     @Test
     void validaParametrosYRestringeRoles() throws Exception {
-        mockMvc.perform(get("/alma/personas/consulta")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/alma/personas/consulta")).andExpect(status().isUnauthorized());
         mockMvc.perform(consulta("100000002", bearer("consulta.aph@example.edu.co")))
                 .andExpect(status().isOk());
         for (String email : new String[]{"profesional@udea.edu.co", "coordinador@udea.edu.co", "user@udea.edu.co"}) {

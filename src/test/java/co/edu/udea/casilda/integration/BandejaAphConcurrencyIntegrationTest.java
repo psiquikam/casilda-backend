@@ -73,7 +73,7 @@ class BandejaAphConcurrencyIntegrationTest extends IntegrationTestBase {
         new ResourceDatabasePopulator(
                 new FileSystemResource("database/update_add_rol_tecnico_aph.sql"),
                 new FileSystemResource("database/update_permisos_bandeja_aph.sql")).execute(dataSource);
-        int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='TECNICO_APH'", Integer.class);
+        int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='ALMA_APH'", Integer.class);
         for (int id : new int[]{9401, 9402}) {
             jdbc.update("""
                     INSERT INTO usuario (id,email,password,nombre,activo,fechacreacion,fechaactualizacion,idrol)

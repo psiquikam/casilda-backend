@@ -94,7 +94,7 @@ class FechaCierreCasoIntegrationTest extends IntegrationTestBase {
         String correccion = "{\"fechaCierre\":\"2024-01-02T03:04:05Z\"}";
         estado(bearer("profesional@udea.edu.co"), 8902);
         mockMvc.perform(patch(ruta).contentType(APPLICATION_JSON).content(correccion))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         for (String email : new String[]{"profesional@udea.edu.co", "revisor@udea.edu.co", "user@udea.edu.co"}) {
             mockMvc.perform(patch(ruta).header("Authorization", bearer(email))
                             .contentType(APPLICATION_JSON).content(correccion))

@@ -9,4 +9,7 @@ import org.springframework.stereotype.Repository;
 public interface ContencionPostCierreRepository extends JpaRepository<ContencionPostCierre, Long> {
     /** Lista las contenciones de una atención en orden de registro. */
     List<ContencionPostCierre> findByAtencionIdOrderByFechaRegistroAscIdAsc(Long atencionId);
+
+    /** Lista las contenciones registradas sobre un caso CAS- de Psicología. */
+    List<ContencionPostCierre> findByCasoPsicologiaIdOrderByFechaRegistroAscIdAsc(Long casoPsicologiaId);
 }

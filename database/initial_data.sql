@@ -13,13 +13,21 @@ SET codigo = EXCLUDED.codigo,
     nombre = EXCLUDED.nombre,
     activo = EXCLUDED.activo;
 
+-- El rol se llamó TECNICO_APH hasta diciembre de 2026. Si existe con ese código, se renombra
+-- y conserva sus usuarios y permisos (ver update_roles_catalogo_linea_alma.sql).
+UPDATE rol
+SET codigo = 'ALMA_APH',
+    nombre = 'Profesional APH'
+WHERE codigo = 'TECNICO_APH'
+  AND NOT EXISTS (SELECT 1 FROM rol WHERE codigo = 'ALMA_APH');
+
 INSERT INTO rol (id, codigo, nombre, activo)
-SELECT COALESCE(MAX(id), 0) + 1, 'TECNICO_APH', 'Técnico APH', true
+SELECT COALESCE(MAX(id), 0) + 1, 'ALMA_APH', 'Profesional APH', true
 FROM rol
 HAVING NOT EXISTS (
     SELECT 1
     FROM rol
-    WHERE codigo = 'TECNICO_APH'
+    WHERE codigo = 'ALMA_APH'
 );
 
 INSERT INTO endpoint (path, http_method, activo, publico) VALUES
@@ -136,7 +144,7 @@ INSERT INTO endpointrole (idendpoint, idrol)
 SELECT e.id, r.id
 FROM endpoint e
 JOIN rol r ON r.codigo IN (
-    'TECNICO_APH', 'EA_COORDINACION', 'ALMA_COORDINACION', 'UAD_COORDINACION',
+    'ALMA_APH', 'EA_COORDINACION', 'ALMA_COORDINACION', 'UAD_COORDINACION',
     'SPB_COORDINACION', 'SPB_ANALISTA', 'UAD_EQUIPO_3', 'UAD_EQUIPO_4'
 )
 WHERE e.path = '/maestros/**'
@@ -146,7 +154,7 @@ ON CONFLICT (idendpoint, idrol) DO NOTHING;
 INSERT INTO endpointrole (idendpoint, idrol)
 SELECT e.id, r.id
 FROM endpoint e
-JOIN rol r ON r.codigo = 'TECNICO_APH'
+JOIN rol r ON r.codigo = 'ALMA_APH'
 WHERE e.path = '/maestros/roles'
   AND e.http_method = 'GET'
 ON CONFLICT (idendpoint, idrol) DO NOTHING;
@@ -155,9 +163,9 @@ INSERT INTO endpointrole (idendpoint, idrol)
 SELECT e.id, r.id
 FROM endpoint e
 JOIN rol r ON (e.http_method = 'GET'
-    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'PROFESIONAL', 'REVISOR', 'TECNICO_APH'))
+    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'PROFESIONAL', 'REVISOR', 'ALMA_APH'))
     OR (e.http_method IN ('POST', 'PATCH')
-    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'TECNICO_APH'))
+    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'ALMA_APH'))
 WHERE (e.path = '/alma/atenciones-aph' AND e.http_method = 'POST')
    OR (e.path = '/alma/atenciones-aph/{idAtencion}' AND e.http_method IN ('GET', 'PATCH'))
 ON CONFLICT (idendpoint, idrol) DO NOTHING;
@@ -165,7 +173,7 @@ ON CONFLICT (idendpoint, idrol) DO NOTHING;
 INSERT INTO endpointrole (idendpoint, idrol)
 SELECT e.id, r.id
 FROM endpoint e
-JOIN rol r ON r.codigo = 'TECNICO_APH'
+JOIN rol r ON r.codigo = 'ALMA_APH'
 WHERE e.path = '/alma/atenciones-aph/{idAtencion}/triaje'
   AND e.http_method = 'PUT'
 ON CONFLICT (idendpoint, idrol) DO NOTHING;
@@ -173,7 +181,7 @@ ON CONFLICT (idendpoint, idrol) DO NOTHING;
 INSERT INTO endpointrole (idendpoint, idrol)
 SELECT e.id, r.id FROM endpoint e
 JOIN rol r ON (e.path = '/alma/atenciones-aph/{idAtencion}/derivaciones/psicologia'
-                   AND e.http_method = 'POST' AND r.codigo = 'TECNICO_APH')
+                   AND e.http_method = 'POST' AND r.codigo = 'ALMA_APH')
     OR (e.path = '/alma/bandeja/psicologia' AND e.http_method = 'GET'
                    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'PROFESIONAL', 'REVISOR'))
 ON CONFLICT (idendpoint, idrol) DO NOTHING;
@@ -210,7 +218,7 @@ ON CONFLICT (idendpoint, idrol) DO NOTHING;
 
 INSERT INTO endpointrole (idendpoint, idrol)
 SELECT e.id, r.id FROM endpoint e
-JOIN rol r ON r.codigo IN ('TECNICO_APH', 'PROFESIONAL')
+JOIN rol r ON r.codigo IN ('ALMA_APH', 'PROFESIONAL')
 WHERE e.path = '/alma/contenciones-post-cierre' AND e.http_method = 'POST'
 ON CONFLICT (idendpoint, idrol) DO NOTHING;
 
@@ -248,15 +256,15 @@ JOIN rol r ON (e.path = '/alma/remisiones-aph' AND e.http_method = 'POST'
     AND r.codigo IN ('ADMIN', 'EA_COORDINACION', 'PROFESIONAL', 'COORDINADOR',
                      'SPB_ANALISTA', 'UAD_COORDINACION', 'UAD_EQUIPO_3', 'UAD_EQUIPO_4'))
     OR (e.path = '/alma/bandeja/aph' AND e.http_method = 'GET'
-    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'REVISOR', 'TECNICO_APH'))
+    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'REVISOR', 'ALMA_APH'))
     OR (e.path = '/alma/bandeja/aph/{idAtencion}/tomar' AND e.http_method = 'POST'
-    AND r.codigo = 'TECNICO_APH')
+    AND r.codigo = 'ALMA_APH')
 ON CONFLICT (idendpoint, idrol) DO NOTHING;
 
 -- Consulta de solicitudes y reparto para todo el equipo de atención.
 INSERT INTO endpointrole (idendpoint, idrol)
 SELECT e.id, r.id FROM endpoint e
-JOIN rol r ON r.codigo IN ('ADMIN', 'TECNICO_APH')
+JOIN rol r ON r.codigo IN ('ADMIN', 'ALMA_APH')
 WHERE (e.path = '/alma/rutas-externas' AND e.http_method IN ('GET', 'POST'))
    OR (e.path = '/alma/rutas-externas/{idRuta}' AND e.http_method = 'PATCH')
    OR (e.path = '/alma/derivaciones/internas' AND e.http_method IN ('GET', 'POST'))

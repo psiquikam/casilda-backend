@@ -34,7 +34,7 @@ class DynamicEndpointAuthorizationIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", bearer("user@udea.edu.co")))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/solicitudes/acompanamiento/999999/ultima-cita"))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -59,7 +59,7 @@ class DynamicEndpointAuthorizationIntegrationTest extends IntegrationTestBase {
 
             mockMvc.perform(get(path).header("Authorization", bearer("user@udea.edu.co")))
                     .andExpect(status().isForbidden());
-            mockMvc.perform(get(path)).andExpect(status().isForbidden());
+            mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
         }
     }
 
@@ -149,7 +149,7 @@ class DynamicEndpointAuthorizationIntegrationTest extends IntegrationTestBase {
     @ParameterizedTest
     @MethodSource("protectedPaths")
     void anonymousRequestsAreForbidden(String path) throws Exception {
-        mockMvc.perform(get(path)).andExpect(status().isForbidden());
+        mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
     }
 
     static Stream<String> protectedPaths() {

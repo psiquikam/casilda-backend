@@ -22,7 +22,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class MaestrosEquipoAuthorizationIntegrationTest extends RolesAisladosIntegrationTestBase {
 
     private static final List<String> NUEVOS_ROLES = List.of(
-            "TECNICO_APH", "EA_COORDINACION", "ALMA_COORDINACION", "UAD_COORDINACION",
+            "ALMA_APH", "EA_COORDINACION", "ALMA_COORDINACION", "UAD_COORDINACION",
             "SPB_COORDINACION", "SPB_ANALISTA", "UAD_EQUIPO_3", "UAD_EQUIPO_4");
 
     @Autowired
@@ -44,7 +44,7 @@ class MaestrosEquipoAuthorizationIntegrationTest extends RolesAisladosIntegratio
 
         assertEquals(otrosPermisos, contarOtrosPermisos());
         comprobarPermisosMaestros();
-        mockMvc.perform(get("/maestros/paises")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/maestros/paises")).andExpect(status().isUnauthorized());
 
         for (String rol : NUEVOS_ROLES) {
             String auth = bearer(rol.toLowerCase() + "@example.edu.co");

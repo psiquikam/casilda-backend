@@ -20,10 +20,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Consulta previa APH, habilitable únicamente para pruebas autorizadas. */
+/** Consulta previa de la persona por documento. Encendida por defecto; el despliegue puede apagarla. */
 @RestController
 @RequestMapping("/alma/personas/consulta")
-@ConditionalOnProperty(name = "app.alma.consulta-previa.habilitada", havingValue = "true")
+@ConditionalOnProperty(name = "app.alma.consulta-previa.habilitada", havingValue = "true", matchIfMissing = true)
 @RequiredArgsConstructor
 @SecurityRequirement(name = "bearerAuth")
 public class ConsultaPreviaAlmaController {
@@ -33,7 +33,7 @@ public class ConsultaPreviaAlmaController {
     private final AuditoriaRecursosService auditoria;
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'TECNICO_APH', 'REVISOR')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'ALMA_APH', 'ALMA_PSICOLOGIA', 'ALMA_COORDINACION', 'REVISOR')")
     @Operation(summary = "Consultar seguimiento y caso cerrado para pruebas APH")
     public ResponseEntity<ConsultaPreviaAlmaResponse> consultar(
             @RequestParam(required = false) String tipoIdentificacion,

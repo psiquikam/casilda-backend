@@ -123,11 +123,19 @@ CREATE INDEX IF NOT EXISTS idx_eventocaso_historial
     ON eventocaso (idcaso, fecha, id);
 
 -- Roles específicos del feature. No se asignan usuarios a estos roles.
+-- El rol se llamó TECNICO_APH hasta diciembre de 2026. Si existe con ese código, se renombra
+-- y conserva sus usuarios y permisos (ver update_roles_catalogo_linea_alma.sql).
+UPDATE rol
+SET codigo = 'ALMA_APH',
+    nombre = 'Profesional APH'
+WHERE codigo = 'TECNICO_APH'
+  AND NOT EXISTS (SELECT 1 FROM rol WHERE codigo = 'ALMA_APH');
+
 INSERT INTO rol (id, codigo, nombre, activo)
-SELECT COALESCE(MAX(id), 0) + 1, 'TECNICO_APH', 'Técnico APH', true
+SELECT COALESCE(MAX(id), 0) + 1, 'ALMA_APH', 'Profesional APH', true
 FROM rol
 HAVING NOT EXISTS (
-    SELECT 1 FROM rol WHERE codigo = 'TECNICO_APH'
+    SELECT 1 FROM rol WHERE codigo = 'ALMA_APH'
 );
 
 INSERT INTO rol (id, codigo, nombre, activo)
@@ -189,7 +197,7 @@ WITH permiso(path, http_method, codigo_rol) AS (
         ('/maestros/**', 'GET', 'PROFESIONAL'),
         ('/maestros/**', 'GET', 'REVISOR'),
         ('/maestros/**', 'GET', 'USUARIO'),
-        ('/maestros/**', 'GET', 'TECNICO_APH'),
+        ('/maestros/**', 'GET', 'ALMA_APH'),
         ('/maestros/**', 'GET', 'EA_COORDINACION'),
         ('/maestros/**', 'GET', 'ALMA_COORDINACION'),
         ('/maestros/**', 'GET', 'UAD_COORDINACION'),
@@ -197,22 +205,22 @@ WITH permiso(path, http_method, codigo_rol) AS (
         ('/maestros/**', 'GET', 'SPB_ANALISTA'),
         ('/maestros/**', 'GET', 'UAD_EQUIPO_3'),
         ('/maestros/**', 'GET', 'UAD_EQUIPO_4'),
-        ('/maestros/roles', 'GET', 'TECNICO_APH'),
+        ('/maestros/roles', 'GET', 'ALMA_APH'),
         ('/alma/atenciones-aph', 'POST', 'ADMIN'),
         ('/alma/atenciones-aph', 'POST', 'COORDINADOR'),
-        ('/alma/atenciones-aph', 'POST', 'TECNICO_APH'),
+        ('/alma/atenciones-aph', 'POST', 'ALMA_APH'),
         ('/alma/atenciones-aph/{idAtencion}', 'GET', 'ADMIN'),
         ('/alma/atenciones-aph/{idAtencion}', 'GET', 'COORDINADOR'),
         ('/alma/atenciones-aph/{idAtencion}', 'GET', 'PROFESIONAL'),
         ('/alma/atenciones-aph/{idAtencion}', 'GET', 'REVISOR'),
-        ('/alma/atenciones-aph/{idAtencion}', 'GET', 'TECNICO_APH'),
+        ('/alma/atenciones-aph/{idAtencion}', 'GET', 'ALMA_APH'),
         ('/alma/atenciones-aph/{idAtencion}', 'PATCH', 'ADMIN'),
         ('/alma/atenciones-aph/{idAtencion}', 'PATCH', 'COORDINADOR'),
-        ('/alma/atenciones-aph/{idAtencion}', 'PATCH', 'TECNICO_APH'),
-        ('/alma/atenciones-aph/{idAtencion}/triaje', 'PUT', 'TECNICO_APH'),
+        ('/alma/atenciones-aph/{idAtencion}', 'PATCH', 'ALMA_APH'),
+        ('/alma/atenciones-aph/{idAtencion}/triaje', 'PUT', 'ALMA_APH'),
         ('/alma/atenciones-aph/{idAtencion}/cierre', 'POST', 'ADMIN'),
-        ('/alma/atenciones-aph/{idAtencion}/cierre', 'POST', 'TECNICO_APH'),
-        ('/alma/atenciones-aph/{idAtencion}/derivaciones/psicologia', 'POST', 'TECNICO_APH'),
+        ('/alma/atenciones-aph/{idAtencion}/cierre', 'POST', 'ALMA_APH'),
+        ('/alma/atenciones-aph/{idAtencion}/derivaciones/psicologia', 'POST', 'ALMA_APH'),
         ('/alma/bandeja/psicologia', 'GET', 'ADMIN'),
         ('/alma/bandeja/psicologia', 'GET', 'COORDINADOR'),
         ('/alma/bandeja/psicologia', 'GET', 'PROFESIONAL'),
@@ -252,22 +260,22 @@ WITH permiso(path, http_method, codigo_rol) AS (
         ('/alma/bandeja/aph', 'GET', 'ADMIN'),
         ('/alma/bandeja/aph', 'GET', 'COORDINADOR'),
         ('/alma/bandeja/aph', 'GET', 'REVISOR'),
-        ('/alma/bandeja/aph', 'GET', 'TECNICO_APH'),
-        ('/alma/bandeja/aph/{idAtencion}/tomar', 'POST', 'TECNICO_APH'),
+        ('/alma/bandeja/aph', 'GET', 'ALMA_APH'),
+        ('/alma/bandeja/aph/{idAtencion}/tomar', 'POST', 'ALMA_APH'),
         ('/alma/derivaciones/internas', 'POST', 'ADMIN'),
-        ('/alma/derivaciones/internas', 'POST', 'TECNICO_APH'),
+        ('/alma/derivaciones/internas', 'POST', 'ALMA_APH'),
         ('/alma/derivaciones/internas', 'GET', 'ADMIN'),
-        ('/alma/derivaciones/internas', 'GET', 'TECNICO_APH'),
+        ('/alma/derivaciones/internas', 'GET', 'ALMA_APH'),
         ('/alma/rutas-externas', 'POST', 'ADMIN'),
-        ('/alma/rutas-externas', 'POST', 'TECNICO_APH'),
+        ('/alma/rutas-externas', 'POST', 'ALMA_APH'),
         ('/alma/rutas-externas', 'GET', 'ADMIN'),
-        ('/alma/rutas-externas', 'GET', 'TECNICO_APH'),
+        ('/alma/rutas-externas', 'GET', 'ALMA_APH'),
         ('/alma/rutas-externas/{idRuta}', 'PATCH', 'ADMIN'),
-        ('/alma/rutas-externas/{idRuta}', 'PATCH', 'TECNICO_APH'),
-        ('/alma/contenciones-post-cierre', 'POST', 'TECNICO_APH'),
+        ('/alma/rutas-externas/{idRuta}', 'PATCH', 'ALMA_APH'),
+        ('/alma/contenciones-post-cierre', 'POST', 'ALMA_APH'),
         ('/alma/contenciones-post-cierre', 'POST', 'PROFESIONAL'),
         ('/alma/personas/consulta', 'GET', 'ADMIN'),
-        ('/alma/personas/consulta', 'GET', 'TECNICO_APH'),
+        ('/alma/personas/consulta', 'GET', 'ALMA_APH'),
         ('/alma/personas/consulta', 'GET', 'REVISOR'),
         ('/alma/auditoria', 'GET', 'ADMIN'),
         ('/alma/auditoria', 'GET', 'ALMA_COORDINACION')

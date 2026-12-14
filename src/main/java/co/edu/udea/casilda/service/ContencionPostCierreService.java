@@ -11,7 +11,8 @@ import co.edu.udea.casilda.model.entity.Usuario;
 import co.edu.udea.casilda.repository.CasoRepository;
 import co.edu.udea.casilda.repository.ContencionPostCierreRepository;
 import co.edu.udea.casilda.repository.PersonaRepository;
-import co.edu.udea.casilda.repository.ProfesionalRepository;
+import co.edu.udea.casilda.model.entity.CasoPsicologia;
+import co.edu.udea.casilda.repository.CasoPsicologiaRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.time.Instant;
@@ -30,23 +31,13 @@ public class ContencionPostCierreService {
     private final AtencionAlmaService atencionService;
     private final CasoRepository casos;
     private final PersonaRepository personas;
-    private final ProfesionalRepository profesionales;
+    private final CasoPsicologiaRepository casosPsicologia;
+    private final AuditoriaCasoPsicologiaService auditoriaPsicologia;
     private final ContencionPostCierreRepository contenciones;
 
     @Transactional
     public ContencionPostCierreResponse crear(JsonNode request, Authentication auth) {
-        atencionService.verificarRol(auth, Set.of("TECNICO_APH", "PROFESIONAL"));
-        boolean esTecnico = auth.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_TECNICO_APH"));
-        if (!esTecnico) {
-            Usuario profesional = atencionService.usuario(auth);
-            if (profesional.getPersona() == null
-                    || !profesionales.existsByIdPersonaAndCargo_NombreIgnoreCase(
-                            profesional.getPersona().getId(), "Psicóloga")) {
-                throw new AtencionAlmaException(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO",
-                        "Solo Psicología puede registrar contenciones post-cierre.", Map.of());
-            }
-        }
+        atencionService.verificarRol(auth, RolesAlma.CONTENCION);
         ObjectNode datos = atencionService.comprobarObjeto(request, "", Set.of("idAtencion", "numeroCaso", "nota"));
         for (String campo : Set.of("idAtencion", "numeroCaso", "nota")) {
             atencionService.validarTipo(datos, campo, JsonNode::isTextual, "");
@@ -64,11 +55,18 @@ public class ContencionPostCierreService {
             throw atencionService.validacion(Map.of("nota", "Ingrese una nota de 10 a 2000 caracteres."));
         }
         AtencionAlmaAph atencion = atencionService.buscar(idAtencion.trim(), true);
-        atencionService.verificarPropiedad(atencion, auth);
-        Caso caso = casos.findByCodigoForUpdate(numeroCaso.trim()).orElseThrow(this::casoInvalido);
+        // ADMIN y Psicología registran sobre cualquier atención; APH solo sobre las que tomó.
+        if (!RolesAlma.tieneAlguno(auth, RolesAlma.ESCRITURA_PSICOLOGIA)) {
+            atencionService.verificarPropiedad(atencion, auth);
+        }
         JsonNode persona = atencion.getDatos().path("persona");
         String tipo = persona.path("tipoIdentificacion").asText("");
         String numero = persona.path("numeroIdentificacion").asText("");
+        var casoPsicologia = casosPsicologia.findWithLockByCodigo(numeroCaso.trim());
+        if (casoPsicologia.isPresent()) {
+            return crearSobreCasoPsicologia(casoPsicologia.get(), atencion, tipo, numero, nota, auth);
+        }
+        Caso caso = casos.findByCodigoForUpdate(numeroCaso.trim()).orElseThrow(this::casoInvalido);
         Persona personaAph = personas.findByNumeroDocumentoAndTipoIdentificacion_Codigo(numero.trim(), tipo.trim())
                 .orElse(null);
         SolicitudAtencion solicitud = caso.getCita().getSolicitudAtencion();
@@ -88,6 +86,28 @@ public class ContencionPostCierreService {
         contencion.setFechaRegistro(ahora);
         contenciones.saveAndFlush(contencion);
         atencionService.registrarEvento(atencion, autor, "NOTA", ahora);
+        return ContencionPostCierreResponse.desde(contencion);
+    }
+
+    /** Contención sobre un caso CAS- de Psicología (tabla casopsicologia) ya cerrado, de la misma persona. */
+    private ContencionPostCierreResponse crearSobreCasoPsicologia(CasoPsicologia caso, AtencionAlmaAph atencion,
+            String tipo, String numero, String nota, Authentication auth) {
+        if (!"CERRADO".equals(caso.getEstado())
+                || !caso.getTipoIdentificacion().getCodigo().equalsIgnoreCase(tipo.trim())
+                || !caso.getNumeroDocumento().equalsIgnoreCase(numero.trim())) {
+            throw casoInvalido();
+        }
+        Usuario autor = atencionService.usuario(auth);
+        Instant ahora = Instant.now();
+        ContencionPostCierre contencion = new ContencionPostCierre();
+        contencion.setAtencion(atencion);
+        contencion.setCasoPsicologia(caso);
+        contencion.setAutor(autor);
+        contencion.setNota(nota.trim());
+        contencion.setFechaRegistro(ahora);
+        contenciones.saveAndFlush(contencion);
+        atencionService.registrarEvento(atencion, autor, "NOTA", ahora);
+        auditoriaPsicologia.registrar(caso, autor, "NOTA", "Se registró una contención post-cierre.", ahora);
         return ContencionPostCierreResponse.desde(contencion);
     }
 

@@ -10,9 +10,9 @@ INSERT INTO endpointrole (idendpoint, idrol)
 SELECT e.id, r.id
 FROM endpoint e
 JOIN rol r ON (e.http_method = 'GET'
-    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'PROFESIONAL', 'REVISOR', 'TECNICO_APH'))
+    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'PROFESIONAL', 'REVISOR', 'ALMA_APH'))
     OR (e.http_method IN ('POST', 'PATCH')
-    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'TECNICO_APH'))
+    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'ALMA_APH'))
 WHERE (e.path = '/alma/atenciones-aph' AND e.http_method = 'POST')
    OR (e.path = '/alma/atenciones-aph/{idAtencion}' AND e.http_method IN ('GET', 'PATCH'))
 ON CONFLICT (idendpoint, idrol) DO NOTHING;

@@ -19,6 +19,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -41,14 +42,15 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 public class NovedadPsicologiaService {
-    private static final Set<String> ROLES_LECTURA = Set.of("PROFESIONAL", "COORDINADOR", "ADMIN", "REVISOR");
-    private static final Set<String> ROLES_ESCRITURA = Set.of("PROFESIONAL", "COORDINADOR", "ADMIN");
-    private static final int MAX_INTENTOS = 9;
+    private static final Set<String> ROLES_LECTURA = RolesAlma.LECTURA_PSICOLOGIA;
+    private static final Set<String> ROLES_ESCRITURA = RolesAlma.ESCRITURA_PSICOLOGIA;
     private static final int MIN_NOTA = 5;
     private static final int MIN_JUSTIFICACION = 10;
+    /** Resultado fijo, fuera del catálogo «resultados-intento»: la persona contestó. */
+    static final String CONTACTO_EFECTIVO = "CONTACTO_EFECTIVO";
     private static final Set<String> CAMPOS_PERSONA_EDITABLES = Set.of(
             "fechaNacimiento", "identidadGenero", "vinculoUniversidad",
-            "telefonoPrincipal", "correoPersonal", "ciudad", "estrato");
+            "telefonoPrincipal", "correoPersonal", "correoInstitucional", "ciudad", "estrato");
     private static final Set<String> CAMPOS_PERSONA_IGNORADOS = Set.of(
             "nombres", "apellidos", "primerNombre", "segundoNombre",
             "primerApellido", "segundoApellido", "tipoIdentificacion", "numeroIdentificacion");
@@ -62,6 +64,19 @@ public class NovedadPsicologiaService {
     private final NamedParameterJdbcTemplate jdbc;
     private final CasosActivosPsicologiaService casosActivos;
     private final Validator validator;
+    private final ValidacionVioletaAlma violeta;
+    private final co.edu.udea.casilda.repository.CreacionCasoPsicologiaRepository creacion;
+
+    /** Resultado de reservar el número del caso: «creada» distingue la primera vez de la repetición. */
+    public record ReservaCaso(String numeroCaso, boolean creada) {}
+
+    /** Tope del protocolo de intentos (RN-ALMA-03). Lo validó producto en 5; se puede ajustar por despliegue. */
+    @Value("${app.alma.psicologia.max-intentos:5}")
+    private int maxIntentos;
+
+    int maximoIntentos() {
+        return maxIntentos;
+    }
 
     @Transactional(readOnly = true)
     public NotificacionesPsicologiaResponse notificaciones(Authentication auth) {
@@ -99,8 +114,10 @@ public class NovedadPsicologiaService {
         if (!(personaNodo instanceof ObjectNode persona)) {
             throw atencionService.validacion(Map.of("persona", "Se esperaba un objeto."));
         }
-        atencionService.comprobarObjeto(persona, "persona", CAMPOS_PERSONA_PATCH);
-        if (CAMPOS_PERSONA_EDITABLES.stream().noneMatch(persona::has)) {
+        atencionService.comprobarObjeto(persona, "persona",
+                union(CAMPOS_PERSONA_PATCH, ValidacionVioletaAlma.PERSONA_AMPLIADA));
+        if (union(CAMPOS_PERSONA_EDITABLES, ValidacionVioletaAlma.PERSONA_AMPLIADA).stream()
+                .noneMatch(persona::has)) {
             throw atencionService.validacion(Map.of("persona", "Incluya al menos un campo editable."));
         }
 
@@ -108,12 +125,22 @@ public class NovedadPsicologiaService {
         Usuario actor = atencionService.usuario(auth);
         verificarGestion(atencion, cuerpo.get("version"), actor);
         Map<String, String> errores = validarPersona(persona);
+        // Caracterización ampliada: es de Psicología y se guarda aparte de la persona que lee APH.
+        ObjectNode cambiosAmpliada = ValidacionVioletaAlma.separarAmpliada(persona.deepCopy());
+        ObjectNode ampliada = ValidacionVioletaAlma.ampliadaGuardada(atencion.getDatos());
+        String vinculo = persona.hasNonNull("vinculoUniversidad") ? persona.path("vinculoUniversidad").asText()
+                : atencion.getDatos().path("persona").path("vinculoUniversidad").asText(null);
+        violeta.validarAmpliada(cambiosAmpliada, ampliada, vinculo, "persona.", errores);
         if (!errores.isEmpty()) {
             throw new AtencionAlmaException(HttpStatus.BAD_REQUEST, "VALIDACION",
                     "Revise los datos de la persona.", errores);
         }
 
         ObjectNode datos = ((ObjectNode) atencion.getDatos()).deepCopy();
+        if (!cambiosAmpliada.isEmpty()) {
+            ampliada.setAll(cambiosAmpliada);
+            ValidacionVioletaAlma.psicologia(datos).set("persona", ampliada);
+        }
         JsonNode actual = datos.path("persona");
         ObjectNode personaActualizada = actual instanceof ObjectNode objeto
                 ? objeto.deepCopy() : objectMapper.createObjectNode();
@@ -142,16 +169,18 @@ public class NovedadPsicologiaService {
     public JsonNode registrarIntento(String idAtencion, JsonNode request, Authentication auth) {
         atencionService.verificarRol(auth, ROLES_ESCRITURA);
         ObjectNode cuerpo = atencionService.comprobarObjeto(request, "",
-                Set.of("version", "fechaHora", "resultado", "nota", "justificacion"));
+                Set.of("version", "fechaHora", "resultado", "nota", "justificacion",
+                        "inicioAtencion", "fechaConcertada"));
         AtencionAlmaAph atencion = buscarNovedad(idAtencion, true);
         Usuario actor = atencionService.usuario(auth);
         verificarGestion(atencion, cuerpo.get("version"), actor);
 
         List<IntentoContactoPsicologia> historial = intentos.findByAtencion_IdOrderByNumeroAsc(atencion.getId());
         int numero = historial.size() + 1;
-        if (numero > MAX_INTENTOS) {
+        if (numero > maxIntentos) {
             throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "INTENTOS_AGOTADOS",
-                    "Ya se registraron los 9 intentos del protocolo.", Map.of("intentos", historial.size()));
+                    "Ya se registraron todos los intentos del protocolo.",
+                    Map.of("intentos", historial.size(), "maximo", maxIntentos));
         }
 
         Map<String, String> errores = validarIntento(cuerpo, numero);
@@ -174,11 +203,27 @@ public class NovedadPsicologiaService {
         intento.setAutor(actor);
         intentos.saveAndFlush(intento);
 
-        if (numero == MAX_INTENTOS) {
+        if (CONTACTO_EFECTIVO.equals(intento.getResultado())) {
+            // Ocupa número de intento, pero nunca cierra la novedad: deja constancia de cómo inicia la atención.
+            String inicio = cuerpo.path("inicioAtencion").asText();
+            ObjectNode datos = ((ObjectNode) atencion.getDatos()).deepCopy();
+            ObjectNode psicologia = ValidacionVioletaAlma.psicologia(datos);
+            ObjectNode contacto = psicologia.putObject("contactoEfectivo");
+            contacto.put("fechaHora", fechaHora.toString());
+            contacto.put("inicioAtencion", inicio);
+            contacto.put("fechaConcertada", "CONCERTADA".equals(inicio)
+                    ? OffsetDateTime.parse(cuerpo.path("fechaConcertada").asText()).toInstant().toString() : null);
+            contacto.put("autor", actor.getNombre());
+            if ("AHORA".equals(inicio)) {
+                psicologia.put("atencionIniciada", true);
+            }
+            atencion.setDatos(datos);
+        }
+        if (numero == maxIntentos && !"CONTACTO_EFECTIVO".equals(intento.getResultado())) {
             ObjectNode datos = ((ObjectNode) atencion.getDatos()).deepCopy();
             ObjectNode cierre = datos.putObject("cierre");
             cierre.put("motivo", "NO_CONTACTO");
-            cierre.put("observacion", "Cierre automático: se agotaron los 9 intentos de contacto.");
+            cierre.put("observacion", "Cierre automático: se agotaron los intentos de contacto.");
             cierre.put("fecha", ahora.toString());
             atencion.setDatos(datos);
             atencion.setEstado("CERRADO");
@@ -186,13 +231,86 @@ public class NovedadPsicologiaService {
         atencion.setVersion(atencion.getVersion() + 1);
         atencion.setFechaActualizacion(ahora);
         atencionService.registrarEvento(atencion, actor,
-                numero == MAX_INTENTOS ? "CAMBIO_ESTADO" : "INTENTO_PSICOLOGIA", ahora);
-        log.info("Registrado intento {}/{} para novedad {}", numero, MAX_INTENTOS, idAtencion);
+                "CERRADO".equals(atencion.getEstado()) ? "CAMBIO_ESTADO" : "INTENTO_PSICOLOGIA", ahora);
+        log.info("Registrado intento {}/{} para novedad {}", numero, maxIntentos, idAtencion);
         return respuestaPsicologia(atencion, auth);
+    }
+
+    /** Inicia la atención después de un contacto efectivo concertado. Repetirlo no cambia nada. */
+    @Transactional
+    public JsonNode iniciarAtencion(String idAtencion, JsonNode request, Authentication auth) {
+        atencionService.verificarRol(auth, ROLES_ESCRITURA);
+        ObjectNode cuerpo = atencionService.comprobarObjeto(request, "", Set.of("version"));
+        AtencionAlmaAph atencion = buscarNovedad(idAtencion, true);
+        Usuario actor = atencionService.usuario(auth);
+        JsonNode psicologia = atencion.getDatos().path("psicologia");
+        boolean iniciada = psicologia.path("atencionIniciada").asBoolean(false);
+        // Con la atención ya iniciada no se exige versión: la respuesta es la novedad tal como está.
+        verificarGestion(atencion, iniciada ? com.fasterxml.jackson.databind.node.IntNode.valueOf(atencion.getVersion())
+                : cuerpo.get("version"), actor);
+        if (iniciada) {
+            return respuestaPsicologia(atencion, auth);
+        }
+        if (!psicologia.path("contactoEfectivo").isObject()) {
+            throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "CONTACTO_EFECTIVO_REQUERIDO",
+                    "Registre primero el contacto efectivo con la persona.", Map.of());
+        }
+        Instant ahora = Instant.now();
+        ObjectNode datos = ((ObjectNode) atencion.getDatos()).deepCopy();
+        ValidacionVioletaAlma.psicologia(datos).put("atencionIniciada", true);
+        atencion.setDatos(datos);
+        atencion.setVersion(atencion.getVersion() + 1);
+        atencion.setFechaActualizacion(ahora);
+        atencionService.registrarEvento(atencion, actor, "INICIO_ATENCION_PSICOLOGIA", ahora);
+        log.info("Iniciada la atención de Psicología para la novedad {}", idAtencion);
+        return respuestaPsicologia(atencion, auth);
+    }
+
+    /**
+     * Reserva el número del caso antes del primer contacto. Repetirlo devuelve el mismo número.
+     * No sube la versión de la novedad. Provisional (P-08): una reserva que no se usa deja libre
+     * ese consecutivo y no se reutiliza.
+     */
+    @Transactional
+    public ReservaCaso reservarCaso(String idAtencion, Authentication auth) {
+        atencionService.verificarRol(auth, ROLES_ESCRITURA);
+        AtencionAlmaAph atencion = buscarNovedad(idAtencion, true);
+        Usuario actor = atencionService.usuario(auth);
+        verificarGestion(atencion, com.fasterxml.jackson.databind.node.IntNode.valueOf(atencion.getVersion()), actor);
+        String reservado = atencion.getDatos().path("psicologia").path("numeroCasoReservado").asText(null);
+        if (StringUtils.hasText(reservado)) {
+            return new ReservaCaso(reservado, false);
+        }
+        JsonNode persona = atencion.getDatos().path("persona");
+        Boolean casoNuevo = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM resolucionrecontactopsicologia
+                               WHERE idatencion=:id AND decision='CASO_NUEVO')
+                """, new MapSqlParameterSource("id", atencion.getId()), Boolean.class);
+        var activos = casosActivos.buscar(persona.path("tipoIdentificacion").asText(),
+                persona.path("numeroIdentificacion").asText().toUpperCase(java.util.Locale.ROOT));
+        if (!Boolean.TRUE.equals(casoNuevo) && !activos.isEmpty()) {
+            throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "CASO_ACTIVO_EXISTENTE",
+                    "La persona ya tiene un caso activo. Decida si se vincula antes de reservar un número.",
+                    Map.of("numeroCaso", activos.getFirst().numeroCaso()));
+        }
+        String codigo = creacion.reservarCodigo(Instant.now());
+        ObjectNode datos = ((ObjectNode) atencion.getDatos()).deepCopy();
+        ValidacionVioletaAlma.psicologia(datos).put("numeroCasoReservado", codigo);
+        atencion.setDatos(datos);
+        log.info("Reservado el caso {} para la novedad {}", codigo, idAtencion);
+        return new ReservaCaso(codigo, true);
     }
 
     JsonNode respuestaPsicologia(AtencionAlmaAph atencion, Authentication auth) {
         ObjectNode respuesta = (ObjectNode) atencionService.respuesta(atencion, auth);
+        JsonNode psicologia = atencion.getDatos().path("psicologia");
+        if (psicologia.path("persona").isObject() && respuesta.get("persona") instanceof ObjectNode persona) {
+            persona.setAll((ObjectNode) psicologia.path("persona").deepCopy());
+        }
+        respuesta.set("contactoEfectivo", psicologia.path("contactoEfectivo").isObject()
+                ? psicologia.path("contactoEfectivo").deepCopy() : objectMapper.nullNode());
+        respuesta.put("atencionIniciada", psicologia.path("atencionIniciada").asBoolean(false));
+        respuesta.put("numeroCasoReservado", psicologia.path("numeroCasoReservado").asText(null));
         respuesta.remove("notaAph");
         respuesta.remove("solicitante");
         respuesta.remove("aceptaPsicologia");
@@ -239,6 +357,7 @@ public class NovedadPsicologiaService {
                         .map(this::respuestaIntento)
                         .toList()));
         respuesta.put("intentosRealizados", intentos.countByAtencion_Id(atencion.getId()));
+        respuesta.put("maximoIntentos", maxIntentos);
         respuesta.put("gestionSimultanea", false);
         return respuesta;
     }
@@ -275,10 +394,38 @@ public class NovedadPsicologiaService {
     private Map<String, String> validarIntento(ObjectNode cuerpo, int numero) {
         Map<String, String> errores = new LinkedHashMap<>();
         JsonNode resultado = cuerpo.get("resultado");
+        boolean efectivo = resultado != null && CONTACTO_EFECTIVO.equals(resultado.asText(null));
         if (resultado == null || !resultado.isTextual()
-                || catalogos.findByCatalogoAndCodigoAndActivoTrue("resultados-intento",
-                resultado.asText()).isEmpty()) {
+                || (!efectivo && catalogos.findByCatalogoAndCodigoAndActivoTrue("resultados-intento",
+                resultado.asText()).isEmpty())) {
             errores.put("resultado", "Seleccione un resultado activo del catálogo.");
+        }
+        JsonNode inicio = cuerpo.get("inicioAtencion");
+        JsonNode concertada = cuerpo.get("fechaConcertada");
+        boolean hayConcertada = concertada != null && !concertada.isNull();
+        if (!efectivo) {
+            if (inicio != null && !inicio.isNull()) {
+                errores.put("inicioAtencion", "Solo aplica cuando el resultado es un contacto efectivo.");
+            }
+            if (hayConcertada) {
+                errores.put("fechaConcertada", "Solo aplica cuando el resultado es un contacto efectivo.");
+            }
+        } else if (inicio == null || !inicio.isTextual() || !Set.of("AHORA", "CONCERTADA").contains(inicio.asText())) {
+            errores.put("inicioAtencion", "Indique si la atención inicia ahora o se concierta.");
+        } else if ("AHORA".equals(inicio.asText())) {
+            if (hayConcertada) {
+                errores.put("fechaConcertada", "Solo aplica cuando la atención se concierta.");
+            }
+        } else if (!hayConcertada || !concertada.isTextual()) {
+            errores.put("fechaConcertada", "Indique la fecha y hora concertadas.");
+        } else {
+            try {
+                if (!OffsetDateTime.parse(concertada.asText()).toInstant().isAfter(Instant.now())) {
+                    errores.put("fechaConcertada", "La fecha concertada debe ser futura.");
+                }
+            } catch (DateTimeParseException ex) {
+                errores.put("fechaConcertada", "Ingrese una fecha ISO-8601 con zona horaria.");
+            }
         }
 
         JsonNode fecha = cuerpo.get("fechaHora");
@@ -302,7 +449,8 @@ public class NovedadPsicologiaService {
         }
 
         JsonNode justificacion = cuerpo.get("justificacion");
-        if (numero >= 4 && (justificacion == null || !justificacion.isTextual()
+        // El contacto efectivo no pide justificación, sea cual sea su número de intento.
+        if (numero >= 4 && !efectivo && (justificacion == null || !justificacion.isTextual()
                 || justificacion.asText().trim().length() < MIN_JUSTIFICACION
                 || justificacion.asText().length() > 2000)) {
             errores.put("justificacion", "A partir del cuarto intento se exige una justificación de 10 a 2000 caracteres.");
@@ -310,10 +458,16 @@ public class NovedadPsicologiaService {
         return errores;
     }
 
-    private Map<String, String> validarPersona(ObjectNode persona) {
+    Map<String, String> validarPersona(ObjectNode persona) {
         Map<String, String> errores = new LinkedHashMap<>();
         String telefono = textoPersona(persona, "telefonoPrincipal", errores);
         String correo = textoPersona(persona, "correoPersonal", errores);
+        String correoInstitucional = textoPersona(persona, "correoInstitucional", errores);
+        if (StringUtils.hasText(correoInstitucional) && (correoInstitucional.length() > 150
+                || !AtencionAlmaService.esCorreoInstitucional(correoInstitucional))) {
+            errores.put("persona.correoInstitucional",
+                    "Ingrese un correo institucional de la UdeA o uno de sus subdominios.");
+        }
         String ciudad = textoPersona(persona, "ciudad", errores);
         String identidad = textoPersona(persona, "identidadGenero", errores);
         String vinculo = textoPersona(persona, "vinculoUniversidad", errores);
@@ -388,7 +542,7 @@ public class NovedadPsicologiaService {
     }
 
     private record PersonaDatosValidables(
-            @Pattern(regexp = "^\\+?\\d{7,15}$", message = "Ingrese un teléfono válido.")
+            @Pattern(regexp = AtencionAlmaService.PATRON_TELEFONO, message = AtencionAlmaService.MENSAJE_TELEFONO)
             String telefonoPrincipal,
             @Email(message = "Ingrese un correo válido.")
             @Size(max = 150, message = "Ingrese máximo 150 caracteres.")

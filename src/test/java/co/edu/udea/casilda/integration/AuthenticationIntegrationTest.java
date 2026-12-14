@@ -29,6 +29,6 @@ class AuthenticationIntegrationTest extends IntegrationTestBase {
 
     @Test
     void protectedEndpointRejectsAnonymousRequest() throws Exception {
-        mockMvc.perform(get("/maestros/paises")).andExpect(status().isForbidden());
+        mockMvc.perform(get("/maestros/paises")).andExpect(status().isUnauthorized());
     }
 }

@@ -58,6 +58,9 @@ public class AtencionAlmaService {
     private static final Set<String> CAMPOS_SOLICITANTE = Set.of(
             "esTercero", "nombres", "apellidos", "telefono", "correo", "parentesco", "parentescoOtro");
     private static final Set<String> EDITABLES = Set.of("BORRADOR", "EN_GESTION_APH");
+    /** Regla única de teléfono de Línea Alma: 7 a 10 dígitos, o internacional con + (E.164). */
+    public static final String PATRON_TELEFONO = "^(?:[0-9]{7,10}|\\+[1-9][0-9]{6,14})$";
+    public static final String MENSAJE_TELEFONO = "Ingrese de 7 a 10 dígitos o un número internacional con +.";
 
     private final AtencionAlmaAphRepository atenciones;
     private final EventoAtencionAlmaRepository eventos;
@@ -74,7 +77,7 @@ public class AtencionAlmaService {
 
     @Transactional
     public JsonNode crear(JsonNode request, Authentication auth) {
-        verificarRol(auth, Set.of("ADMIN", "COORDINADOR", "TECNICO_APH"));
+        verificarRol(auth, RolesAlma.OPERACION_APH);
         ObjectNode datos = comprobarObjeto(request, "", CAMPOS);
         validarTipos(datos);
         validarDatos(datos, false);
@@ -97,15 +100,17 @@ public class AtencionAlmaService {
 
     @Transactional(readOnly = true)
     public JsonNode obtener(String codigo, Authentication auth) {
-        verificarRol(auth, Set.of("ADMIN", "COORDINADOR", "PROFESIONAL", "REVISOR", "TECNICO_APH"));
+        verificarRol(auth, RolesAlma.LECTURA_ATENCION);
         AtencionAlmaAph atencion = buscar(codigo, false);
-        verificarPropiedad(atencion, auth);
+        if (!puedeConsultarRutas(atencion, auth)) {
+            throw sinPermiso("No tiene acceso a esta atención.");
+        }
         return respuesta(atencion, auth);
     }
 
     @Transactional
     public JsonNode actualizar(String codigo, JsonNode request, Authentication auth) {
-        verificarRol(auth, Set.of("ADMIN", "COORDINADOR", "TECNICO_APH"));
+        verificarRol(auth, RolesAlma.OPERACION_APH);
         ObjectNode patch = comprobarObjeto(request, "", union(CAMPOS, "version"));
         AtencionAlmaAph atencion = buscar(codigo, true);
         verificarPropiedad(atencion, auth);
@@ -142,7 +147,7 @@ public class AtencionAlmaService {
 
     @Transactional
     public JsonNode registrarTriaje(String codigo, JsonNode request, Authentication auth) {
-        verificarRol(auth, Set.of("TECNICO_APH"));
+        verificarRol(auth, RolesAlma.OPERACION_APH);
         ObjectNode datos = comprobarObjeto(request, "", Set.of(
                 "version", "triaje", "peligroInminente", "justificacionOmision"));
         AtencionAlmaAph atencion = buscar(codigo, true);
@@ -191,7 +196,7 @@ public class AtencionAlmaService {
 
     @Transactional
     public JsonNode derivarPsicologia(String codigo, JsonNode request, Authentication auth) {
-        verificarRol(auth, Set.of("TECNICO_APH"));
+        verificarRol(auth, RolesAlma.OPERACION_APH);
         ObjectNode datos = comprobarObjeto(request, "", Set.of("version", "consentimiento"));
         AtencionAlmaAph atencion = buscar(codigo, true);
         verificarPropiedad(atencion, auth);
@@ -234,7 +239,7 @@ public class AtencionAlmaService {
 
     @Transactional
     public JsonNode cerrar(String codigo, JsonNode request, Authentication auth) {
-        verificarRol(auth, Set.of("TECNICO_APH", "ADMIN"));
+        verificarRol(auth, RolesAlma.OPERACION_APH);
         ObjectNode datos = comprobarObjeto(request, "", Set.of("version", "motivo", "observacion"));
         AtencionAlmaAph atencion = contextoAphPropietario("ATENCION_APH", codigo, auth, true);
         JsonNode version = datos.get("version");
@@ -428,8 +433,7 @@ public class AtencionAlmaService {
                 }
             }
             String correoInstitucional = persona.getCorreoInstitucional();
-            if (StringUtils.hasText(correoInstitucional)
-                    && !CORREO_INSTITUCIONAL_UDEA.matcher(correoInstitucional.trim()).matches()) {
+            if (StringUtils.hasText(correoInstitucional) && !esCorreoInstitucional(correoInstitucional)) {
                 errores.put("persona.correoInstitucional",
                         "Ingrese un correo institucional de la UdeA o uno de sus subdominios.");
             }
@@ -480,12 +484,9 @@ public class AtencionAlmaService {
     }
 
     void verificarPropiedad(AtencionAlmaAph atencion, Authentication auth) {
-        boolean tecnico = auth.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_TECNICO_APH"));
-        if (tecnico && (atencion.getTomadaPor() == null
-                || !atencion.getTomadaPor().getId().equals(usuario(auth).getId()))) {
-            throw new AtencionAlmaException(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO",
-                    "No tiene acceso a esta atención.", Map.of());
+        // Operaciones de escritura de APH: ADMIN sin restricción; APH solo sobre las atenciones que tomó.
+        if (!puedeGestionarComoAph(atencion, auth)) {
+            throw sinPermiso("No tiene acceso a esta atención.");
         }
     }
 
@@ -493,9 +494,16 @@ public class AtencionAlmaService {
         boolean permitido = auth != null && auth.getAuthorities().stream()
                 .anyMatch(a -> roles.stream().anyMatch(rol -> a.getAuthority().equals("ROLE_" + rol)));
         if (!permitido) {
-            throw new AtencionAlmaException(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO",
-                    "No tiene acceso a esta operación.", Map.of());
+            throw sinPermiso("No tiene permiso para realizar esta acción.");
         }
+    }
+
+    static boolean esCorreoInstitucional(String correo) {
+        return correo != null && CORREO_INSTITUCIONAL_UDEA.matcher(correo.trim()).matches();
+    }
+
+    AtencionAlmaException sinPermiso(String mensaje) {
+        return new AtencionAlmaException(HttpStatus.FORBIDDEN, "SIN_PERMISO", mensaje, Map.of());
     }
 
     Usuario usuario(Authentication auth) {
@@ -543,6 +551,7 @@ public class AtencionAlmaService {
             }
             case "CAMBIO_ESTADO" -> "CERRADO".equals(atencion.getEstado())
                     && "NO_CONTACTO".equals(atencion.getDatos().path("cierre").path("motivo").asText())
+                    && !atencion.getDatos().path("cierre").hasNonNull("numeroCaso")
                     ? "La atención se cerró por agotamiento del protocolo de contacto."
                     : "La atención cambió al estado " + atencion.getEstado() + ".";
             case "DERIVACION" -> {
@@ -563,6 +572,8 @@ public class AtencionAlmaService {
 
     ObjectNode respuesta(AtencionAlmaAph atencion, Authentication auth) {
         ObjectNode salida = ((ObjectNode) atencion.getDatos()).deepCopy();
+        // Bloque propio de Psicología (caracterización ampliada, contacto efectivo, reserva del caso).
+        salida.remove("psicologia");
         salida.put("idAtencion", codigo(atencion));
         salida.put("version", atencion.getVersion());
         salida.put("estado", atencion.getEstado());
@@ -635,7 +646,7 @@ public class AtencionAlmaService {
         salida.put("fechaCreacion", atencion.getFechaCreacion().toString());
         salida.put("fechaActualizacion", atencion.getFechaActualizacion().toString());
         var archivos = salida.putArray("evidencias");
-        evidencias.findByAtencionId(atencion.getId()).ifPresent(evidencia -> {
+        evidencias.findByAtencionIdOrderByIdAsc(atencion.getId()).forEach(evidencia -> {
             ObjectNode archivo = archivos.addObject();
             archivo.put("idEvidencia", "EVI-%04d".formatted(evidencia.getId()));
             archivo.put("nombre", evidencia.getNombreOriginal());
@@ -662,8 +673,7 @@ public class AtencionAlmaService {
         });
         var derivaciones = salida.putArray("derivaciones");
         var rutas = salida.putArray("rutasExternas");
-        if (puedeConsultarRutas(atencion, auth) || (atencion.getFechaDerivacion() != null
-                && auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_PROFESIONAL")))) {
+        if (puedeConsultarRutas(atencion, auth)) {
             derivacionesInternas.findByAtencionIdOrderByIdAsc(atencion.getId()).stream()
                     .map(DerivacionInternaAlmaResponse::desde)
                     .forEach(derivacion -> derivaciones.add(objectMapper.valueToTree(derivacion)));
@@ -675,10 +685,20 @@ public class AtencionAlmaService {
     }
 
     boolean puedeConsultarRutas(AtencionAlmaAph atencion, Authentication auth) {
-        if (auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"))) {
+        if (RolesAlma.tieneAlguno(auth, RolesAlma.LECTURA_GLOBAL)) {
             return true;
         }
-        return auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_TECNICO_APH"))
+        return RolesAlma.tiene(auth, RolesAlma.APH)
+                && atencion.getTomadaPor() != null
+                && atencion.getTomadaPor().getId().equals(usuario(auth).getId());
+    }
+
+    /** ADMIN, o APH sobre una atención que tomó. */
+    boolean puedeGestionarComoAph(AtencionAlmaAph atencion, Authentication auth) {
+        if (RolesAlma.tiene(auth, RolesAlma.ADMIN)) {
+            return true;
+        }
+        return RolesAlma.tiene(auth, RolesAlma.APH)
                 && atencion.getTomadaPor() != null
                 && atencion.getTomadaPor().getId().equals(usuario(auth).getId());
     }
@@ -691,9 +711,8 @@ public class AtencionAlmaService {
             throw validacion(Map.of("idContexto", "Indique la atención."));
         }
         AtencionAlmaAph atencion = buscar(codigo, bloquear);
-        if (!puedeConsultarRutas(atencion, auth)) {
-            throw new AtencionAlmaException(HttpStatus.FORBIDDEN, "ACCESO_DENEGADO",
-                    "No tiene acceso a esta atención.", Map.of());
+        if (!puedeGestionarComoAph(atencion, auth)) {
+            throw sinPermiso("No tiene acceso a esta atención.");
         }
         return atencion;
     }
@@ -711,8 +730,8 @@ public class AtencionAlmaService {
 
     private void validarTelefonoParaGestion(AtencionAlmaAph atencion) {
         String telefono = atencion.getDatos().path("persona").path("telefonoPrincipal").asText(null);
-        if (telefono == null || !telefono.matches("[0-9]{7,12}")) {
-            throw validacion(Map.of("persona.telefonoPrincipal", "Indique un teléfono de 7 a 12 dígitos."));
+        if (telefono == null || !telefono.matches(PATRON_TELEFONO)) {
+            throw validacion(Map.of("persona.telefonoPrincipal", MENSAJE_TELEFONO));
         }
     }
 

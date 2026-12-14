@@ -20,7 +20,7 @@ JOIN rol r ON (e.path = '/alma/remisiones-aph' AND e.http_method = 'POST'
     AND r.codigo IN ('ADMIN', 'EA_COORDINACION', 'PROFESIONAL', 'COORDINADOR',
                      'SPB_ANALISTA', 'UAD_COORDINACION', 'UAD_EQUIPO_3', 'UAD_EQUIPO_4'))
     OR (e.path = '/alma/bandeja/aph' AND e.http_method = 'GET'
-    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'REVISOR', 'TECNICO_APH'))
+    AND r.codigo IN ('ADMIN', 'COORDINADOR', 'REVISOR', 'ALMA_APH'))
     OR (e.path = '/alma/bandeja/aph/{idAtencion}/tomar' AND e.http_method = 'POST'
-    AND r.codigo = 'TECNICO_APH')
+    AND r.codigo = 'ALMA_APH')
 ON CONFLICT (idendpoint, idrol) DO NOTHING;

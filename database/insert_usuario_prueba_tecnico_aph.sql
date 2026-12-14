@@ -5,7 +5,7 @@
 DO $$
 DECLARE
     correo_nuevo constant text := 'tecnico.aph@casilda.test';
-    nombre_nuevo constant text := 'Técnico APH de prueba';
+    nombre_nuevo constant text := 'Profesional APH de prueba';
     correo_fuente constant text := 'revisor1@udea.edu.co';
     id_rol integer;
     clave_fuente text;
@@ -13,10 +13,10 @@ DECLARE
 BEGIN
     SELECT id INTO id_rol
     FROM rol
-    WHERE codigo = 'TECNICO_APH' AND activo = true;
+    WHERE codigo = 'ALMA_APH' AND activo = true;
 
     IF id_rol IS NULL THEN
-        RAISE EXCEPTION 'El rol TECNICO_APH no existe o está inactivo';
+        RAISE EXCEPTION 'El rol ALMA_APH no existe o está inactivo';
     END IF;
 
     SELECT password INTO clave_fuente

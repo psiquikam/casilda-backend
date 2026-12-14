@@ -57,7 +57,7 @@ INSERT INTO endpoint (path, http_method, activo, publico) VALUES
 ON CONFLICT (path, http_method) DO UPDATE SET activo=true, publico=false;
 
 INSERT INTO endpointrole (idendpoint, idrol)
-SELECT e.id, r.id FROM endpoint e JOIN rol r ON r.codigo IN ('ADMIN', 'TECNICO_APH', 'PROFESIONAL')
+SELECT e.id, r.id FROM endpoint e JOIN rol r ON r.codigo IN ('ADMIN', 'ALMA_APH', 'PROFESIONAL')
 WHERE (e.path='/alma/derivaciones/internas' AND e.http_method IN ('GET','POST'))
    OR (e.path='/alma/derivaciones/internas/{idDerivacion}' AND e.http_method='PATCH')
    OR (e.path='/alma/derivaciones/internas/{idDerivacion}/seguimientos' AND e.http_method='POST')

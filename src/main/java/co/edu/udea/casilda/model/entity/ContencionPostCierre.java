@@ -20,9 +20,14 @@ public class ContencionPostCierre {
     @JoinColumn(name = "idatencion", nullable = false, updatable = false)
     private AtencionAlmaAph atencion;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "idcaso", nullable = false, updatable = false)
+    /** Caso del módulo Equipo de Atención. Es nulo cuando la contención es sobre un caso CAS- de Psicología. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idcaso", updatable = false)
     private Caso caso;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idcasopsicologia", updatable = false)
+    private CasoPsicologia casoPsicologia;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "idautor", nullable = false, updatable = false)

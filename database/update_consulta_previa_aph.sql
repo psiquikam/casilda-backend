@@ -11,6 +11,6 @@ ON CONFLICT (path, http_method) DO UPDATE SET activo = true, publico = false;
 
 INSERT INTO endpointrole (idendpoint, idrol)
 SELECT e.id, r.id FROM endpoint e
-JOIN rol r ON r.codigo IN ('ADMIN', 'TECNICO_APH', 'REVISOR')
+JOIN rol r ON r.codigo IN ('ADMIN', 'ALMA_APH', 'REVISOR')
 WHERE e.path = '/alma/personas/consulta' AND e.http_method = 'GET'
 ON CONFLICT (idendpoint, idrol) DO NOTHING;

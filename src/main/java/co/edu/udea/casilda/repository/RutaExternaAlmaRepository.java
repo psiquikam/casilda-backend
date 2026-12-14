@@ -14,6 +14,9 @@ public interface RutaExternaAlmaRepository extends JpaRepository<RutaExternaAlma
     /** Lista las rutas de una atención en orden de creación. */
     List<RutaExternaAlma> findByAtencionIdOrderByIdAsc(Long atencionId);
 
+    /** Lista las rutas de varias atenciones (las vinculadas a un caso). */
+    List<RutaExternaAlma> findByAtencionIdInOrderByIdAsc(java.util.Collection<Long> atenciones);
+
     /** Lista las rutas de un caso propio. */
     List<RutaExternaAlma> findByIdCasoPsicologiaOrderByIdAsc(Long casoId);
 

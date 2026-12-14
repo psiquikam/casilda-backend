@@ -15,6 +15,8 @@ public interface DerivacionInternaAlmaRepository extends JpaRepository<Derivacio
     List<DerivacionInternaAlma> findByAtencionIdOrderByIdAsc(Long atencionId);
 
     /** Lista las derivaciones de un caso propio. */
+    List<DerivacionInternaAlma> findByAtencionIdInOrderByIdAsc(java.util.Collection<Long> atenciones);
+
     List<DerivacionInternaAlma> findByIdCasoPsicologiaOrderByIdAsc(Long casoId);
 
     /** Lista las derivaciones de un caso legado. */

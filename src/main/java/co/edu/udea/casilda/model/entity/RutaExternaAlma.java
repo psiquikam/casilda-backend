@@ -43,6 +43,23 @@ public class RutaExternaAlma extends Auditable {
     @Column(nullable = false, length = 80)
     private String entidad;
 
+    /** Nombre de la entidad cuando «entidad» es OTRA. */
+    @Column(name = "entidadotra", length = 100)
+    private String entidadOtra;
+
+    /** Quien registró la remisión. Nulo en las anteriores a la fase 3 que el script no pudo resolver. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idusuarioautor", updatable = false)
+    private Usuario autor;
+
+    /** Submódulo desde el que se registró: APH o PSICOLOGIA. */
+    @Column(name = "perfilorigen", length = 20, updatable = false)
+    private String perfilOrigen;
+
+    /** Control en el que se registró; 1 es el primer contacto. */
+    @Column(name = "numerocontrol", updatable = false)
+    private Integer numeroControl;
+
     @Column(length = 500)
     private String motivo;
 

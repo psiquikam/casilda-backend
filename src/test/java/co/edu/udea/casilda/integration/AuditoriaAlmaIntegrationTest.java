@@ -41,6 +41,7 @@ class AuditoriaAlmaIntegrationTest extends IntegrationTestBase {
                 new FileSystemResource("database/update_consulta_previa_aph.sql"),
                 new FileSystemResource("database/migration_primer_contacto_psicologia.sql"))
                 .execute(dataSource);
+        aplicarRolesLineaAlma(dataSource);
         jdbc.update("DELETE FROM limiteauditoriaaph WHERE idusuario IN (1,4,8710)");
         Integer rolId = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='ALMA_COORDINACION'", Integer.class);
         jdbc.update("""
@@ -131,6 +132,10 @@ class AuditoriaAlmaIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(get("/alma/auditoria").param("tipoContexto", "CASO")
                         .param("idContexto", "CAS-2026-987652")
                         .header("Authorization", bearer("revisor@udea.edu.co")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].accion").value("CREACION"));
+        mockMvc.perform(get("/alma/auditoria").param("tipoContexto", "CASO")
+                        .param("idContexto", "CAS-2026-987652")
+                        .header("Authorization", bearer("profesional@udea.edu.co")))
                 .andExpect(status().isForbidden());
     }
 
@@ -160,7 +165,9 @@ class AuditoriaAlmaIntegrationTest extends IntegrationTestBase {
         String codigo = crearAtencion(bearer("admin@udea.edu.co"));
         String coordinacion = bearer("coordinacion.alma@example.edu.co");
         mockMvc.perform(auditoria(codigo, coordinacion)).andExpect(status().isOk());
-        mockMvc.perform(auditoria(codigo, bearer("revisor@udea.edu.co"))).andExpect(status().isForbidden());
+        // REVISOR es auditor: lee la auditoría igual que Coordinación.
+        mockMvc.perform(auditoria(codigo, bearer("revisor@udea.edu.co"))).andExpect(status().isOk());
+        mockMvc.perform(auditoria(codigo, bearer("profesional@udea.edu.co"))).andExpect(status().isForbidden());
         mockMvc.perform(auditoria(codigo, bearer("user@udea.edu.co"))).andExpect(status().isForbidden());
         mockMvc.perform(get("/alma/auditoria").header("Authorization", bearer("admin@udea.edu.co")))
                 .andExpect(status().isBadRequest())

@@ -59,7 +59,7 @@ class CierreAlmaAphConcurrencyIntegrationTest extends IntegrationTestBase {
                                 .contentType(APPLICATION_JSON).content("""
                                         {"tipoContexto":"ATENCION_APH","idContexto":"%s","entidad":"LINEA_123",
                                          "motivo":"Motivo ficticio","fechaActivacion":"2026-11-17",
-                                         "peligroInminente":true}
+                                         "peligroInminente":false}
                                         """.formatted(codigo)))
                         .andReturn().getResponse().getStatus();
             });

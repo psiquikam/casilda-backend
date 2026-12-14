@@ -48,13 +48,19 @@ public class PrimerContactoPsicologiaService {
     private final AuditoriaCasoService auditoriaCaso;
     private final AuditoriaCasoPsicologiaService auditoriaPsicologia;
     private final JdbcTemplate jdbc;
+    private final ReglasFase3Alma reglas;
 
     @Transactional
     public PrimerContactoPsicologiaResponse registrar(String idAtencion, JsonNode request, Authentication auth) {
-        atencionService.verificarRol(auth, Set.of("PROFESIONAL", "COORDINADOR", "ADMIN"));
+        atencionService.verificarRol(auth, RolesAlma.ESCRITURA_PSICOLOGIA);
         AtencionAlmaAph atencion = novedades.buscarNovedad(idAtencion, true);
         Usuario actor = atencionService.usuario(auth);
         novedades.verificarGestion(atencion, request == null ? null : request.get("version"), actor);
+        JsonNode psicologia = atencion.getDatos().path("psicologia");
+        if (reglas.isContactoEfectivo() && !psicologia.path("atencionIniciada").asBoolean(false)) {
+            throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "ATENCION_NO_INICIADA",
+                    "Registre el contacto efectivo e inicie la atención antes del primer contacto.", Map.of());
+        }
         Instant ahora = Instant.now();
         var contenido = validacion.validar(request, (ObjectNode) atencion.getDatos(), ahora);
         ObjectNode personaDatos = contenido.persona();
@@ -123,7 +129,9 @@ public class PrimerContactoPsicologiaService {
             }
             codigo = decision;
         } else {
-            codigo = creacion.reservarCodigo(ahora);
+            // Si la novedad ya reservó un número, el caso nace con ese.
+            String reservado = psicologia.path("numeroCasoReservado").asText(null);
+            codigo = StringUtils.hasText(reservado) ? reservado : creacion.reservarCodigo(ahora);
         }
 
         Persona persona = actualizarPersona(tipo, documento, contenido.datos().path("persona"), personaDatos);
@@ -187,6 +195,9 @@ public class PrimerContactoPsicologiaService {
 
         ObjectNode datosAtencion = ((ObjectNode) atencion.getDatos()).deepCopy();
         datosAtencion.set("persona", personaDatos);
+        if (!contenido.personaAmpliada().isEmpty()) {
+            ValidacionVioletaAlma.psicologia(datosAtencion).set("persona", contenido.personaAmpliada());
+        }
         atencion.setDatos(datosAtencion);
         atencion.setEstado("ABIERTO_ACTIVO");
         atencion.setVersion(atencion.getVersion() + 1);

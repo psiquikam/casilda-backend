@@ -45,7 +45,7 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
         String migracionCampos = Files.readString(Path.of("database/update_cierre_observaciones_remisiones_alma.sql"))
                 .replace("\nBEGIN;\n", "\n").replace("\nCOMMIT;", "\n");
         jdbc.execute(migracionCampos);
-        int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='TECNICO_APH'", Integer.class);
+        int rol = jdbc.queryForObject("SELECT id FROM rol WHERE codigo='ALMA_APH'", Integer.class);
         for (int id : new int[]{9601, 9602}) {
             jdbc.update("""
                     INSERT INTO usuario (id,email,password,nombre,activo,fechacreacion,fechaactualizacion,idrol)
@@ -54,6 +54,7 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
                     """, id, "rutas" + id + "@example.edu.co", "Tecnico " + id, rol);
             jdbc.update("INSERT INTO usuariorol (idusuario,idrol) VALUES (?,?)", id, rol);
         }
+        aplicarRolesLineaAlma(dataSource);
     }
 
     @Test
@@ -217,15 +218,15 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
 
     @Test
     @Transactional
-    void controlaAutorizacionPorAtencionYNoExponeRutasAlRevisor() throws Exception {
+    void controlaAutorizacionPorAtencionYElRevisorSoloLee() throws Exception {
         String auth = bearer("rutas9601@example.edu.co");
         String otro = bearer("rutas9602@example.edu.co");
         String admin = bearer("admin@udea.edu.co");
         String revisor = bearer("revisor@udea.edu.co");
         String atencion = crearAtencion(auth);
-        String payload = solicitud(atencion, "LINEA_123", "null", true);
+        String payload = solicitud(atencion, "LINEA_123_AGENCIA_MUJER", "null", true);
         mockMvc.perform(post("/alma/rutas-externas").contentType(APPLICATION_JSON).content(payload))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
         mockMvc.perform(post("/alma/rutas-externas").header("Authorization", otro)
                         .contentType(APPLICATION_JSON).content(payload)).andExpect(status().isForbidden());
         mockMvc.perform(post("/alma/rutas-externas").header("Authorization", revisor)
@@ -236,8 +237,12 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(get("/alma/rutas-externas").header("Authorization", otro)
                         .param("tipoContexto", "ATENCION_APH").param("idContexto", atencion))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(get("/alma/rutas-externas").header("Authorization", revisor)
+                        .param("tipoContexto", "ATENCION_APH").param("idContexto", atencion))
+                .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)));
+        // REVISOR lee la atención completa, con sus rutas (solo lectura).
         mockMvc.perform(get("/alma/atenciones-aph/{id}", atencion).header("Authorization", revisor))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.rutasExternas", hasSize(0)));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.rutasExternas", hasSize(1)));
         mockMvc.perform(get("/alma/atenciones-aph/{id}", atencion).header("Authorization", admin))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.rutasExternas", hasSize(1)));
     }
@@ -254,7 +259,7 @@ class RutaExternaAlmaIntegrationTest extends IntegrationTestBase {
                         .content(solicitud(atencion, "FISCALIA", "null", true)))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.detalles.peligroInminente").exists());
         mockMvc.perform(post("/alma/rutas-externas").header("Authorization", auth).contentType(APPLICATION_JSON)
-                        .content(solicitud(atencion, "LINEA_123", "null", true)))
+                        .content(solicitud(atencion, "LINEA_123_AGENCIA_MUJER", "null", true)))
                 .andExpect(status().isCreated());
         mockMvc.perform(post("/alma/rutas-externas").header("Authorization", auth).contentType(APPLICATION_JSON)
                         .content(solicitud(atencion, "INEXISTENTE", "null", true)))

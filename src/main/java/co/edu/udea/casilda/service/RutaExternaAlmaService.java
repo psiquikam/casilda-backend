@@ -28,10 +28,9 @@ import java.util.Set;
 @RequiredArgsConstructor
 @Slf4j
 public class RutaExternaAlmaService {
-    private static final Set<String> ROLES = Set.of("TECNICO_APH", "ADMIN", "PROFESIONAL");
     private static final Set<String> ESTADOS = Set.of("ACTIVADA", "EN_SEGUIMIENTO", "CERRADA");
     private static final Set<String> RUTAS_PELIGRO_INMINENTE = Set.of(
-            "LINEA_123", "LINEA_123_AGENCIA_MUJER", "LINEA_123_MUJER_ANTIOQUIA");
+            "LINEA_123_AGENCIA_MUJER", "LINEA_123_MUJER_ANTIOQUIA");
     private final AtencionAlmaService atencionService;
     private final ContextoRemisionAlmaService contextos;
     private final ConsultaContextoRemisionRepository referencias;
@@ -42,10 +41,12 @@ public class RutaExternaAlmaService {
 
     @Transactional
     public RutaExternaAlmaResponse crear(JsonNode request, Authentication auth) {
-        atencionService.verificarRol(auth, ROLES);
+        atencionService.verificarRol(auth, RolesAlma.ESCRITURA_REMISIONES);
         ObjectNode datos = atencionService.comprobarObjeto(request, "", Set.of("tipoContexto", "idContexto",
-                "entidad", "motivo", "fechaActivacion", "peligroInminente", "consentimiento"));
-        for (String campo : List.of("tipoContexto", "idContexto", "entidad", "motivo", "fechaActivacion")) {
+                "entidad", "motivo", "fechaActivacion", "peligroInminente", "consentimiento",
+                "entidadOtra", "perfilOrigen", "numeroControl"));
+        for (String campo : List.of("tipoContexto", "idContexto", "entidad", "motivo", "fechaActivacion",
+                "entidadOtra")) {
             atencionService.validarTipo(datos, campo, JsonNode::isTextual, "");
         }
         atencionService.validarTipo(datos, "peligroInminente", JsonNode::isBoolean, "");
@@ -57,6 +58,17 @@ public class RutaExternaAlmaService {
                 || (catalogos.findByCatalogoAndCodigoAndActivoTrue("rutas-externas", entidad).isEmpty()
                 && !(sinDerivacion && catalogos.findByCatalogoAndCodigoAndActivoTrue("destinos-internos", entidad).isPresent()))) {
             throw atencionService.validacion(Map.of("entidad", "Seleccione una entidad activa."));
+        }
+        // «entidadOtra» solo se admite con la entidad OTRA. Si viene, debe tener de 3 a 100 caracteres.
+        String entidadOtra = datos.path("entidadOtra").asText(null);
+        if ("OTRA".equals(entidad)) {
+            if (datos.hasNonNull("entidadOtra")
+                    && (entidadOtra.trim().length() < 3 || entidadOtra.trim().length() > 100)) {
+                throw atencionService.validacion(Map.of("entidadOtra", "Indique cuál entidad, de 3 a 100 caracteres."));
+            }
+            entidadOtra = entidadOtra == null ? null : entidadOtra.trim();
+        } else if (datos.hasNonNull("entidadOtra")) {
+            throw atencionService.validacion(Map.of("entidadOtra", "Solo aplica cuando la entidad es «Otra»."));
         }
         String motivo = datos.path("motivo").asText(null);
         if ((!sinDerivacion && !StringUtils.hasText(motivo))
@@ -80,8 +92,24 @@ public class RutaExternaAlmaService {
         if ((!contextoAph && !peligro && !sinDerivacion) || (consentimiento != null && !consentimiento.isNull())) {
             atencionService.validarConsentimiento(consentimiento, ahora, false);
         }
+        var origen = contextos.origen(datos, contexto, auth);
+        if (contextos.rechazarDuplicadas() && !sinDerivacion) {
+            String otra = ContextoRemisionAlmaService.normalizar(entidadOtra);
+            enAmbito(contextos.ambito(contexto), contexto).stream()
+                    .filter(r -> entidad.equals(r.getEntidad()) && !"CERRADA".equals(r.getEstado())
+                            && (!"OTRA".equals(entidad)
+                            || otra.equals(ContextoRemisionAlmaService.normalizar(r.getEntidadOtra()))))
+                    .findFirst().ifPresent(r -> {
+                        throw contextos.remisionYaAbierta("RUT-%04d".formatted(r.getId()), r.getPerfilOrigen());
+                    });
+        }
+        final String otraEntidad = entidadOtra;
         RutaExternaAlma ruta = new RutaExternaAlma();
         contexto.asociar(ruta);
+        ruta.setAutor(origen.autor());
+        ruta.setPerfilOrigen(origen.perfil());
+        ruta.setNumeroControl(origen.numeroControl());
+        ruta.setEntidadOtra(otraEntidad);
         ruta.setVersion(1);
         ruta.setEntidad(entidad);
         ruta.setMotivo(StringUtils.hasText(motivo) ? motivo : null);
@@ -102,19 +130,36 @@ public class RutaExternaAlmaService {
 
     @Transactional(readOnly = true)
     public List<RutaExternaAlmaResponse> listar(String tipoContexto, String idContexto, Authentication auth) {
-        atencionService.verificarRol(auth, ROLES);
+        atencionService.verificarRol(auth, RolesAlma.LECTURA_REMISIONES);
         var contexto = contextos.resolver(tipoContexto, idContexto, auth, false);
         var resultados = contexto.atencion() != null
                 ? rutas.findByAtencionIdOrderByIdAsc(contexto.atencion().getId())
                 : contexto.idCasoPsicologia() != null
-                ? rutas.findByIdCasoPsicologiaOrderByIdAsc(contexto.idCasoPsicologia())
+                // Con contexto CASO se incluyen las rutas de las atenciones vinculadas al caso.
+                ? enAmbito(contextos.ambito(contexto), contexto)
                 : rutas.findByCasoIdOrderByIdAsc(contexto.caso().getId());
         return resultados.stream().map(RutaExternaAlmaResponse::desde).toList();
     }
 
+    private List<RutaExternaAlma> enAmbito(ContextoRemisionAlmaService.Ambito ambito,
+                                            ContextoRemisionAlmaService.Contexto contexto) {
+        if (ambito.idCasoPsicologia() == null && contexto.atencion() == null) {
+            return rutas.findByCasoIdOrderByIdAsc(contexto.caso().getId());
+        }
+        List<RutaExternaAlma> todas = new java.util.ArrayList<>();
+        if (ambito.idCasoPsicologia() != null) {
+            todas.addAll(rutas.findByIdCasoPsicologiaOrderByIdAsc(ambito.idCasoPsicologia()));
+        }
+        if (!ambito.atenciones().isEmpty()) {
+            todas.addAll(rutas.findByAtencionIdInOrderByIdAsc(ambito.atenciones()));
+        }
+        todas.sort(java.util.Comparator.comparing(RutaExternaAlma::getId));
+        return todas;
+    }
+
     @Transactional
     public RutaExternaAlmaResponse actualizar(String codigo, JsonNode request, Authentication auth) {
-        atencionService.verificarRol(auth, ROLES);
+        atencionService.verificarRol(auth, RolesAlma.ESCRITURA_REMISIONES);
         ObjectNode datos = atencionService.comprobarObjeto(request, "", Set.of("version", "estado", "resultado"));
         long id = idRuta(codigo);
         var referencia = referencias.buscarRuta(id).orElseThrow(this::noEncontrada);
@@ -157,7 +202,7 @@ public class RutaExternaAlmaService {
 
     @Transactional
     public RutaExternaAlmaResponse agregarSeguimiento(String codigo, JsonNode request, Authentication auth) {
-        atencionService.verificarRol(auth, ROLES);
+        atencionService.verificarRol(auth, RolesAlma.ESCRITURA_REMISIONES);
         long id = idRuta(codigo);
         var referencia = referencias.buscarRuta(id).orElseThrow(this::noEncontrada);
         var contexto = contextos.resolver(referencia.tipo(), referencia.codigo(), auth, true);
