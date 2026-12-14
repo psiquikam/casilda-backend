@@ -32,7 +32,9 @@ class RolesLineaAlmaIntegrationTest extends IntegrationTestBase {
                 new FileSystemResource("database/update_permisos_bandeja_aph.sql"),
                 new FileSystemResource("database/update_permisos_derivacion_psicologia.sql"),
                 new FileSystemResource("database/update_permisos_gestion_psicologia.sql"),
-                new FileSystemResource("database/update_permisos_contencion_post_cierre.sql"))
+                new FileSystemResource("database/update_permisos_contencion_post_cierre.sql"),
+                // Tablas que no son entidades y que las bandejas consultan.
+                new FileSystemResource("database/migration_primer_contacto_psicologia.sql"))
                 .execute(dataSource);
     }
 
@@ -129,21 +131,21 @@ class RolesLineaAlmaIntegrationTest extends IntegrationTestBase {
         assertEquals(0, permisos("/alma/rutas-externas", "POST", "ALMA_COORDINACION"));
         assertEquals(0, permisos("/alma/rutas-externas", "POST", "REVISOR"));
         assertEquals(1, permisos("/alma/auditoria", "GET", "ALMA_COORDINACION"));
-        assertEquals(0, permisos("/alma/auditoria", "GET", "REVISOR"));
+        // REVISOR es auditor: lee la auditoría igual que Coordinación, y nadie más fuera de ADMIN.
+        assertEquals(1, permisos("/alma/auditoria", "GET", "REVISOR"));
+        assertEquals(1, permisos("/alma/auditoria", "GET", "ADMIN"));
+        assertEquals(0, permisos("/alma/auditoria", "GET", "ALMA_PSICOLOGIA"));
+        assertEquals(0, permisos("/alma/auditoria", "GET", "ALMA_APH"));
     }
 
     @Test
     void coordinacionAlmaSoloLeeYAdminOpera() throws Exception {
         scriptsAnteriores();
         aplicarRolesLineaAlma(dataSource);
-        jdbc.update("""
-                INSERT INTO usuario (id,email,password,nombre,activo,fechacreacion,fechaactualizacion,idrol)
-                SELECT 9951,'coordinacion.roles@example.edu.co',u.password,'Coordinación Alma',true,
-                       CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,r.id
-                FROM usuario u JOIN rol r ON r.codigo='ALMA_COORDINACION' WHERE u.id=1
-                """);
-        jdbc.update("INSERT INTO usuariorol (idusuario,idrol) SELECT 9951,id FROM rol WHERE codigo='ALMA_COORDINACION'");
-        String coordinacion = bearer("coordinacion.roles@example.edu.co");
+        // Se usa un usuario de la siembra (ya confirmado en la base): el límite de consultas de la bandeja
+        // escribe en una transacción aparte y no vería un usuario creado dentro de esta prueba.
+        jdbc.update("INSERT INTO usuariorol (idusuario,idrol) SELECT 6,id FROM rol WHERE codigo='ALMA_COORDINACION'");
+        String coordinacion = bearer("gestor@udea.edu.co");
         String admin = bearer("admin@udea.edu.co");
 
         String id = objectMapper.readTree(mockMvc.perform(post("/alma/atenciones-aph")
@@ -181,6 +183,105 @@ class RolesLineaAlmaIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
         mockMvc.perform(get("/alma/bandeja/psicologia").header("Authorization", bearer("coordinador@udea.edu.co")))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminAsignaLosRolesDeLineaAlmaDesdeLaGestionDeUsuarios() throws Exception {
+        scriptsAnteriores();
+        aplicarRolesLineaAlma(dataSource);
+        String admin = bearer("admin@udea.edu.co");
+
+        // El catálogo de roles que usa la pantalla de usuarios trae los de Línea Alma.
+        var catalogo = objectMapper.readTree(mockMvc.perform(get("/maestros/roles").header("Authorization", admin))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        java.util.Map<String, Integer> ids = new java.util.HashMap<>();
+        catalogo.forEach(rol -> ids.put(rol.path("codigo").asText(), rol.path("id").asInt()));
+        for (String codigo : new String[]{"ALMA_APH", "ALMA_PSICOLOGIA", "ALMA_COORDINACION", "REVISOR"}) {
+            assertEquals(true, ids.containsKey(codigo), codigo);
+        }
+
+        // La siembra de pruebas inserta usuarios con id fijo y no mueve la secuencia.
+        jdbc.execute("SELECT setval(pg_get_serial_sequence('usuario','id'), (SELECT MAX(id) FROM usuario))");
+        // Alta con dos roles: no hay lista blanca ni validación por nombre de rol.
+        var creado = objectMapper.readTree(mockMvc.perform(post("/usuarios").header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content("""
+                                {"nombre":"Persona de prueba","email":"roles.alma@example.edu.co",
+                                 "password":"Casilda2024!","idsRoles":[%d,%d]}
+                                """.formatted(ids.get("ALMA_PSICOLOGIA"), ids.get("REVISOR"))))
+                .andExpect(status().is2xxSuccessful())
+                .andExpect(jsonPath("$.codigosRoles", org.hamcrest.Matchers.containsInAnyOrder(
+                        "ALMA_PSICOLOGIA", "REVISOR")))
+                .andReturn().getResponse().getContentAsString());
+        long idUsuario = creado.path("id").asLong();
+        mockMvc.perform(post("/auth/login").contentType(APPLICATION_JSON)
+                        .content("{\"email\":\"roles.alma@example.edu.co\",\"password\":\"Casilda2024!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles", org.hamcrest.Matchers.containsInAnyOrder(
+                        "ALMA_PSICOLOGIA", "REVISOR")));
+
+        // Edición: se reemplazan por los otros dos.
+        mockMvc.perform(put("/usuarios/{id}", idUsuario).header("Authorization", admin)
+                        .contentType(APPLICATION_JSON).content("""
+                                {"nombre":"Persona de prueba","email":"roles.alma@example.edu.co",
+                                 "idsRoles":[%d,%d]}
+                                """.formatted(ids.get("ALMA_APH"), ids.get("ALMA_COORDINACION"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.codigosRoles", org.hamcrest.Matchers.containsInAnyOrder(
+                        "ALMA_APH", "ALMA_COORDINACION")));
+        mockMvc.perform(post("/auth/login").contentType(APPLICATION_JSON)
+                        .content("{\"email\":\"roles.alma@example.edu.co\",\"password\":\"Casilda2024!\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles", org.hamcrest.Matchers.containsInAnyOrder(
+                        "ALMA_APH", "ALMA_COORDINACION")));
+        // Con el rol asignado desde la pantalla, la persona ya pasa los permisos de Línea Alma
+        // (404 porque la atención no existe, no 403).
+        mockMvc.perform(get("/alma/atenciones-aph/{id}", "ALMA-2099-999999")
+                        .header("Authorization", bearer("roles.alma@example.edu.co")))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void laPlantillaDeAsignacionNoHaceNadaSinReemplazarLaLista() throws Exception {
+        aplicarRolesLineaAlma(dataSource);
+        String plantilla = java.nio.file.Files.readString(
+                java.nio.file.Path.of("database/plantilla_asignacion_roles_linea_alma.sql"));
+        var error = org.junit.jupiter.api.Assertions.assertThrows(
+                org.springframework.dao.DataAccessException.class, () -> jdbc.execute(plantilla));
+        assertEquals(true, String.valueOf(error.getMostSpecificCause().getMessage()).contains("correos de ejemplo"));
+    }
+
+    @Test
+    void laPlantillaDeAsignacionAgregaRolesPorCorreoYSePuedeRepetir() throws Exception {
+        scriptsAnteriores();
+        aplicarRolesLineaAlma(dataSource);
+        String plantilla = java.nio.file.Files.readString(
+                        java.nio.file.Path.of("database/plantilla_asignacion_roles_linea_alma.sql"))
+                .replace("CORREO_APH_1@example.invalid", "USER@udea.edu.co")
+                .replace("CORREO_PSICOLOGIA_1@example.invalid", "user@udea.edu.co")
+                .replace("CORREO_COORDINACION_1@example.invalid", "gestor@udea.edu.co")
+                .replace("CORREO_REVISOR_1@example.invalid", "gestor@udea.edu.co");
+        String gestor = jdbc.queryForObject("SELECT email FROM usuario WHERE id=6", String.class);
+        String preparada = plantilla.replace("gestor@udea.edu.co", gestor);
+        Integer rolPrincipal = jdbc.queryForObject("SELECT idrol FROM usuario WHERE id=5", Integer.class);
+        int rolesAntes = jdbc.queryForObject("SELECT count(*) FROM usuariorol WHERE idusuario=5", Integer.class);
+
+        jdbc.execute(preparada);
+        jdbc.execute(preparada);
+
+        String asignados = """
+                SELECT count(*) FROM usuariorol ur JOIN rol r ON r.id=ur.idrol
+                WHERE ur.idusuario=? AND r.codigo=?
+                """;
+        assertEquals(1, jdbc.queryForObject(asignados, Integer.class, 5, "ALMA_APH"));
+        assertEquals(1, jdbc.queryForObject(asignados, Integer.class, 5, "ALMA_PSICOLOGIA"));
+        assertEquals(1, jdbc.queryForObject(asignados, Integer.class, 6, "ALMA_COORDINACION"));
+        assertEquals(1, jdbc.queryForObject(asignados, Integer.class, 6, "REVISOR"));
+        // No quita lo que la persona ya tenía ni cambia su rol principal.
+        assertEquals(rolesAntes + 2,
+                jdbc.queryForObject("SELECT count(*) FROM usuariorol WHERE idusuario=5", Integer.class));
+        assertEquals(rolPrincipal, jdbc.queryForObject("SELECT idrol FROM usuario WHERE id=5", Integer.class));
+        mockMvc.perform(get("/alma/bandeja/psicologia").header("Authorization", bearer("user@udea.edu.co")))
+                .andExpect(status().isOk());
     }
 
     @Test

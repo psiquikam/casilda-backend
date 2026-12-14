@@ -257,8 +257,8 @@ Reglas confirmadas para los siguientes endpoints de APH:
 
 - Un seguimiento psicológico está activo cuando la persona tiene un caso en curso con Psicología y una fecha para el próximo control.
 - «Mis atenciones» lista las atenciones o casos asignados o tomados por el usuario autenticado.
-- La auditoría de Línea Alma solo estará disponible para `ADMIN` y `ALMA_COORDINACION`.
-  Por decisión explícita, ambos pueden consultar los contextos APH y `CASO`.
+- La auditoría de Línea Alma solo está disponible para `ADMIN`, `ALMA_COORDINACION` y `REVISOR`
+  (auditor, solo lectura). Por decisión explícita, los tres pueden consultar los contextos APH y `CASO`.
 - La matriz técnica de roles remitentes se documenta más abajo; no constituye por sí misma
   aprobación de la política institucional de gobernanza de datos. Se conserva para esta
   entrega la matriz que ya aplica el backend.

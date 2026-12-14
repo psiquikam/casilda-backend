@@ -33,8 +33,8 @@ public final class RolesAlma {
     public static final Set<String> LECTURA_GLOBAL = Set.of(ADMIN, PSICOLOGIA, COORDINACION, REVISOR);
     /** Contención post-cierre. */
     public static final Set<String> CONTENCION = Set.of(ADMIN, APH, PSICOLOGIA);
-    /** Historial de auditoría. */
-    public static final Set<String> AUDITORIA = Set.of(ADMIN, COORDINACION);
+    /** Historial de auditoría. REVISOR es un auditor: lee la auditoría igual que Coordinación. */
+    public static final Set<String> AUDITORIA = Set.of(ADMIN, COORDINACION, REVISOR);
     /** Consulta previa de la persona por documento. */
     public static final Set<String> CONSULTA_PREVIA = Set.of(ADMIN, APH, PSICOLOGIA, COORDINACION, REVISOR);
 

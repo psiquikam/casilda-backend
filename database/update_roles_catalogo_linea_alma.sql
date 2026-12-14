@@ -6,7 +6,7 @@
 --      (lo usa la remisión a APH desde Equipo de Atención y ningún otro script lo creaba).
 --   3. Deja la matriz de permisos de las rutas /alma/* tal como la decidió el Tech Lead:
 --      PROFESIONAL y COORDINADOR salen de Línea Alma; ADMIN tiene acceso completo;
---      ALMA_COORDINACION y REVISOR solo leen.
+--      ALMA_COORDINACION y REVISOR solo leen, incluida la auditoría (GET /alma/auditoria).
 --
 -- No asigna usuarios a ningún rol. De POST /alma/remisiones-aph solo asegura ADMIN y EA_COORDINACION:
 -- los pasos anteriores conceden esa ruta a EA_COORDINACION únicamente si el rol ya existe, y en una
@@ -169,6 +169,7 @@ INSERT INTO matriz_permisos_alma (path, http_method, codigo_rol) VALUES
     ('/alma/personas/consulta', 'GET', 'REVISOR'),
     ('/alma/auditoria', 'GET', 'ADMIN'),
     ('/alma/auditoria', 'GET', 'ALMA_COORDINACION'),
+    ('/alma/auditoria', 'GET', 'REVISOR'),
     ('/alma/bandeja/psicologia', 'GET', 'ADMIN'),
     ('/alma/bandeja/psicologia', 'GET', 'ALMA_PSICOLOGIA'),
     ('/alma/bandeja/psicologia', 'GET', 'ALMA_COORDINACION'),
