@@ -68,8 +68,17 @@ public class AuthService {
                 .collect(Collectors.toList());
     }
 
+    /** Versión vigente del texto de términos y condiciones; se guarda con cada aceptación. */
+    public static final String VERSION_TERMINOS = "2026-12";
+
     @Transactional
     public RegistroUsuarioResponse registrar(final RegistroUsuarioRequest request) {
+        return registrar(request, null);
+    }
+
+    /** @param ipOrigen dirección desde la que se aceptan los términos; puede ser {@code null} si no se conoce. */
+    @Transactional
+    public RegistroUsuarioResponse registrar(final RegistroUsuarioRequest request, final String ipOrigen) {
         String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
         if (usuarioRepository.findByEmailIgnoreCase(email).isPresent()) {
             throw new DuplicateResourceException("Ya existe un usuario con el correo ingresado.");
@@ -99,6 +108,8 @@ public class AuthService {
         usuario.setActivo(true);
         usuario.setHabeasData(true);
         usuario.setFechaHabeasData(LocalDateTime.now());
+        usuario.setIpHabeasData(ipOrigen == null || ipOrigen.isBlank() ? null : ipOrigen.trim());
+        usuario.setVersionHabeasData(VERSION_TERMINOS);
 
         Usuario usuarioCreado = usuarioRepository.save(usuario);
         log.info("Usuario registrado exitosamente con ID: {}", usuarioCreado.getId());

@@ -181,6 +181,8 @@ public class CitaService {
             throw new IllegalArgumentException("La nueva fecha de la cita debe ser futura.");
         }
         cita.setFecha(nuevaFecha);
+        // Con otra fecha, el recordatorio de 24 h debe volver a enviarse.
+        cita.setRecordatorioEnviadoEn(null);
         EstadoCita estadoReprogramada = estadoCitaRepository.findById(EstadoCitaEnum.REPROGRAMADA.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Estado de cita 'Reprogramada' no encontrado"));
         cita.setEstadoCita(estadoReprogramada);

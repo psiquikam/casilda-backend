@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -21,6 +22,19 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
      * Lista las citas de una solicitud de atención ordenadas por fecha descendente
      */
     List<Cita> findBySolicitudAtencionIdOrderByFechaDesc(Long solicitudId);
+
+    /** Citas vigentes que ocurren dentro de la ventana y aún no recibieron su recordatorio. */
+    @Query("""
+            SELECT c FROM Cita c
+            WHERE c.estadoCita.id IN :estados
+              AND c.fecha > :desde AND c.fecha <= :hasta
+              AND c.recordatorioEnviadoEn IS NULL
+            ORDER BY c.fecha ASC
+            """)
+    List<Cita> findParaRecordatorio(
+            @Param("estados") List<Integer> estados,
+            @Param("desde") LocalDateTime desde,
+            @Param("hasta") LocalDateTime hasta);
 
     Optional<Cita> findFirstBySolicitudAtencionIdOrderByFechaDescIdDesc(Long solicitudId);
 

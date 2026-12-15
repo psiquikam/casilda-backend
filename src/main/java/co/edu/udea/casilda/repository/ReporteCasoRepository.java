@@ -21,4 +21,10 @@ public interface ReporteCasoRepository extends JpaRepository<ReporteCaso, Long> 
      * Comprueba si un código público ya está en uso.
      */
     boolean existsByCodigo(String codigo);
+
+    /** Reportes de una persona autenticada (HU-04), por el correo de su cuenta. */
+    org.springframework.data.domain.Page<ReporteCaso> findByUsuarioEmailIgnoreCase(
+            String email, org.springframework.data.domain.Pageable pageable);
+
+    Optional<ReporteCaso> findByCodigoAndUsuarioEmailIgnoreCase(String codigo, String email);
 }

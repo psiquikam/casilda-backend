@@ -57,7 +57,7 @@ class AuthControllerTest {
     @Test
     void authRegistrationReturnsCreated() throws Exception {
         AuthService service = mock(AuthService.class);
-        when(service.registrar(any())).thenReturn(RegistroUsuarioResponse.builder()
+        when(service.registrar(any(), any())).thenReturn(RegistroUsuarioResponse.builder()
                 .mensaje("Usuario creado exitosamente.")
                 .usuarioId(1L)
                 .email("persona@example.com")

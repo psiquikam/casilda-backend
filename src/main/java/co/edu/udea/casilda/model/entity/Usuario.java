@@ -67,6 +67,14 @@ public class Usuario extends Auditable {
     @Column(name = "fechahabeasdata")
     private LocalDateTime fechaHabeasData;
 
+    /** Dirección IP desde la que se aceptaron los términos y la política de datos (HU-09). */
+    @Column(name = "iphabeasdata", length = 45)
+    private String ipHabeasData;
+
+    /** Versión del texto de términos y condiciones que se aceptó. */
+    @Column(name = "versionhabeasdata", length = 20)
+    private String versionHabeasData;
+
     public Usuario(
             final Long id,
             final String email,

@@ -77,7 +77,8 @@ public class AuthController {
             @ApiResponse(responseCode = "409", description = "Correo o documento ya registrados")
     })
     public ResponseEntity<RegistroUsuarioResponse> registrar(
-            @Valid @RequestBody RegistroUsuarioRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(authService.registrar(request));
+            @Valid @RequestBody RegistroUsuarioRequest request,
+            jakarta.servlet.http.HttpServletRequest http) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(authService.registrar(request, IpCliente.de(http)));
     }
 }
