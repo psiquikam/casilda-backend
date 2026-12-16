@@ -52,6 +52,81 @@ Si `mvn` no está en `PATH`, usa la ruta instalada localmente (ejemplo en Window
 & "C:\Users\William Ortiz\.maven\maven-3.9.12(1)\bin\mvn.cmd" spring-boot:run
 ```
 
+## Control manual de migraciones
+
+Cada base de datos mantiene su propio registro en `controlmigracion`. Para
+prepararlo en un ambiente, revisar el destino y el respaldo, y ejecutar
+[`database/crear_control_migraciones.sql`](database/crear_control_migraciones.sql)
+con `psql -X -v ON_ERROR_STOP=1`. El script solo crea la tabla: no ejecuta
+migraciones ni afirma que las anteriores estén aplicadas. No se ejecuta al
+arrancar la aplicación.
+
+Para cada despliegue:
+
+1. Identificar los PR y scripts incluidos desde el commit desplegado. Revisar
+   dependencias, scripts consolidados, orden y pasos antes o después del arranque;
+   Hibernate con `ddl-auto: update` no sustituye permisos, catálogos ni todos los
+   cambios de esquema.
+2. Registrar cada cambio con un identificador estable y distinto por versión.
+   Para nuevos scripts se recomienda `AAAAMMDD_nn_descripcion`; **no renombrar**
+   los históricos ya usados. Si un archivo histórico fue modificado, registrar
+   cada versión como entrada independiente y documentar su revisión y huella.
+3. Usar `POR_VERIFICAR` si falta evidencia y `PENDIENTE` solo cuando se haya
+   confirmado que falta aplicar el cambio. Usar `APLICADA` únicamente después
+   de verificarlo; `NO_REQUERIDA` sirve para documentar un PR que no necesita
+   cambio de BD en esa base. Estos dos estados requieren fecha de verificación
+   y evidencia. No inventar fechas de aplicación históricas: dejarlas en `NULL`
+   si se desconocen.
+4. Antes de ejecutar SQL, confirmar ambiente, respaldo recuperable y autorización.
+   Aplicar solamente los scripts necesarios, verificar su resultado y actualizar
+   el registro. Si el script ya incluye `BEGIN`/`COMMIT` o modifica secuencias,
+   evaluar su comportamiento antes de decidir cómo ejecutarlo. La tabla **no**
+   ejecuta scripts ni garantiza que su ejecución y registro sean atómicos.
+   Si el registro falla después de aplicar un script, investigar y registrar
+   la evidencia; no repetirlo automáticamente.
+5. Consultar el historial antes y después del despliegue:
+
+   ```sql
+   SELECT identificador, pull_request, estado, fecha_aplicacion,
+          fecha_verificacion, archivo, commit_codigo, sha256, evidencia
+   FROM controlmigracion
+   ORDER BY fecha_registro, identificador;
+   ```
+
+Ejemplo para empezar a investigar un script histórico, sin afirmar que se aplicó:
+
+```sql
+INSERT INTO controlmigracion
+    (identificador, descripcion, archivo, pull_request, estado, registrado_por)
+VALUES
+    ('pr31-estados-cita-version-1', 'Estados de cita',
+     'database/update_schema_resultado_cita.sql', 31, 'POR_VERIFICAR', current_user);
+```
+
+Al verificarlo, actualizar la misma fila con `estado`, `fecha_verificacion`,
+`evidencia` y, si se conocen, `fecha_aplicacion`, commit y SHA-256 del archivo
+realmente ejecutado. Por ejemplo, **solo después de verificar la aplicación**:
+
+```sql
+UPDATE controlmigracion
+SET estado = 'APLICADA',
+    fecha_verificacion = CURRENT_TIMESTAMP,
+    evidencia = 'Indicar la fuente o comprobacion realizada',
+    registrado_por = current_user
+WHERE identificador = 'pr31-estados-cita-version-1';
+```
+
+Para scripts nuevos calcular la huella con `sha256sum` sobre
+el archivo del commit aprobado. No deducir la huella histórica del archivo actual.
+La evidencia debe identificar la fuente o verificación, sin credenciales ni datos
+personales. El campo `registrado_por` es una declaración manual, no auditoría
+inmutable; restringir el acceso de escritura a los responsables de migración.
+
+Una copia o restauración de base también copia este historial: al crear otro
+ambiente, verificar su procedencia y estado real antes de usarlo como evidencia.
+Para una instalación inicial no asumir que todos los archivos de `database/` son
+migraciones pendientes: algunos son consolidados, catálogos, pruebas o utilidades.
+
 ### Correos de prueba al repartir
 
 El envío está desactivado por defecto y utiliza dos destinatarios de prueba,
