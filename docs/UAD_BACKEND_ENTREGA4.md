@@ -108,7 +108,7 @@ El DDL equivalente está en `database/uad_modulo_entrega4.sql`, sección 1, como
 3. Ejecutar, si no están ya, `uad_modulo_entrega1.sql`, `entrega2.sql` y `entrega3.sql`, en ese orden.
 4. Ejecutar `database/uad_modulo_entrega4.sql`.
 5. Asignar roles en `usuariorol` (`UAD_EQUIPO_3`, `UAD_EQUIPO_4`, `UAD_COORDINACION`).
-6. Desplegar el frontend con los flags UAD apagados y encenderlos por flujo.
+6. Desplegar el frontend después del backend, nunca antes. En producción el frontend usa los servicios reales (adaptadores `http`, sin mocks). Las bandejas (`uadBandejas`) siguen visibles como hoy; la queja anónima (`uadQuejaAnonima`) y «Mis reportes disciplinarios» (`uadMisReportes`) siguen apagadas y se encienden cuando cada flujo se pruebe de punta a punta en QA. Si el frontend sale primero, ADMIN y coordinación reciben 403 en las bandejas y la remisión a la Ruta da 404.
 
 **Rollback:** volver al WAR anterior deja las columnas y la tabla nuevas sin uso (inocuas) y la ruta `remisiones-ruta` registrada sin controlador (404). Los permisos de ADMIN y coordinación quedan en `endpointrole`, pero el código anterior no les da equipo: ADMIN y coordinación recibirían 403 `SIN_EQUIPO_UAD` en las bandejas. Para retirarlos, borrar las filas de `endpointrole` de esos dos roles sobre rutas `/uad/%` salvo `/uad/contexto`.
 
