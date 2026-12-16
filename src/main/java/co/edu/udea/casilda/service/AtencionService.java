@@ -53,6 +53,7 @@ public class AtencionService {
     private final FormaOcurrenciaRepository formaOcurrenciaRepository;
     private final RutaAtencionRepository rutaAtencionRepository;
     private final RemisionAtencionRepository remisionAtencionRepository;
+    private final org.springframework.context.ApplicationEventPublisher eventos;
     private final TipoRemisionRepository tipoRemisionRepository;
     private final MedidaProteccionRepository medidaProteccionRepository;
     private final TipoMedidaRepository tipoMedidaRepository;
@@ -303,6 +304,12 @@ public class AtencionService {
                             r.getIdRutaActivacion(), r.getCual());
                     rutaAtencionRepository.save(ra);
                 }
+            }
+            var idsRuta = request.getRutas().stream().map(RutaAtencionRequest::getIdRutaActivacion)
+                    .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+            if (!idsRuta.isEmpty()) {
+                eventos.publishEvent(new co.edu.udea.casilda.service.uad.UadRadicacionService
+                        .RutasAtencionRegistradasEvent(atencion.getId(), idsRuta));
             }
         }
 
