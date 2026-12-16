@@ -89,8 +89,9 @@ INSERT INTO matriz_permisos_caso_psicologia (path, http_method, codigo_rol) VALU
 
 SELECT setval(
     pg_get_serial_sequence('endpoint', 'id'),
-    COALESCE((SELECT MAX(id) FROM endpoint), 1),
-    EXISTS (SELECT 1 FROM endpoint)
+    GREATEST(COALESCE((SELECT MAX(id) FROM endpoint), 1),
+             nextval(pg_get_serial_sequence('endpoint', 'id'))),
+    true
 );
 
 INSERT INTO endpoint (path, http_method, activo, publico)
