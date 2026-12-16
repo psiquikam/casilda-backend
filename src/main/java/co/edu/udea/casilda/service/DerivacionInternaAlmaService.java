@@ -37,7 +37,7 @@ public class DerivacionInternaAlmaService {
     private final ValidacionSeguimientoRemisionAlma validacionSeguimiento;
 
     /** Coordinación del equipo de atención: quién ve lo que Línea Alma le deriva. */
-    private static final Set<String> LECTURA_RECIBIDAS = Set.of("ADMIN", "COORDINADOR", "EA_COORDINACION");
+    private static final Set<String> LECTURA_RECIBIDAS = Set.of("ADMIN", "EA_COORDINACION");
 
     @Transactional(readOnly = true)
     public List<DerivacionRecibidaResponse> recibidasEquipoAtencion(Authentication auth) {
