@@ -34,7 +34,8 @@ import static co.edu.udea.casilda.model.enums.uad.CodigoActuacion.*;
  * </pre>
  *
  * Las acciones permanentes (§8) se muestran siempre. Cada una se ejecuta por su propia operación, nunca junto con
- * ordinarias (D-UAD-20). Inhibitorio, terminación y remisión a la Ruta quedan deshabilitadas hasta su validación.
+ * ordinarias (D-UAD-20). Inhibitorio y terminación quedan deshabilitadas hasta su validación. La remisión a la Ruta
+ * se habilita en la entrega 4 (P5) y no finaliza la gestión.
  */
 public final class UadCatalogoActuaciones {
 
@@ -66,7 +67,7 @@ public final class UadCatalogoActuaciones {
         PERMANENTES.put(INHIBITORIO, "Pendiente de validación jurídica: procedencia después del inicio formal de la etapa.");
         PERMANENTES.put(TERMINACION, "Pendiente de validación jurídica: alcance y diferencia con suspensión y archivo.");
         PERMANENTES.put(FINALIZAR_INSTRUCCION, null);
-        PERMANENTES.put(REMISION_RUTA, "Los campos de la remisión interna están pendientes de aprobación. No cierra el caso institucional.");
+        PERMANENTES.put(REMISION_RUTA, null);
     }
 
     private UadCatalogoActuaciones() {
@@ -96,6 +97,14 @@ public final class UadCatalogoActuaciones {
             lista.add(new UadResponses.ActuacionDisponible(codigo, codigo.nombre(), true, motivo == null, motivo, pendiente != null));
         });
         return lista;
+    }
+
+    /** El mismo catálogo, sin nada ejecutable: para quien solo consulta (coordinación). */
+    public static List<UadResponses.ActuacionDisponible> soloConsulta(final List<UadResponses.ActuacionDisponible> catalogo, final String motivo) {
+        return catalogo.stream()
+                .map(a -> new UadResponses.ActuacionDisponible(a.codigo(), a.nombre(), a.permanente(), false,
+                        a.ejecutable() ? motivo : a.motivoNoEjecutable(), a.pendienteValidacion()))
+                .toList();
     }
 
     /** Valida un registro de ordinarias contra el catálogo vigente. Devuelve errores por campo; vacío si es válido. */

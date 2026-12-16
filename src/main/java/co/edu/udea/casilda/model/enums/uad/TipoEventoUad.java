@@ -20,5 +20,9 @@ public enum TipoEventoUad {
     TRASLADO_FASE,
     EXPEDIENTE_ACTUALIZADO,
     REMISION_COMPETENCIA,
-    RECTIFICACION
+    RECTIFICACION,
+    /** Remisión del caso a otro actor de la Ruta Violeta (P5). La gestión UAD sigue activa. */
+    REMISION_RUTA,
+    /** Descarga auditada de una evidencia (UAD-SEG-08). */
+    EVIDENCIA_DESCARGADA
 }

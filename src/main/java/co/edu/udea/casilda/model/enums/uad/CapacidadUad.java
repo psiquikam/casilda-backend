@@ -10,5 +10,7 @@ public enum CapacidadUad {
     VER_NDA,
     EVALUAR_NOTICIA,
     VER_CASOS,
-    GESTIONAR_CASO
+    GESTIONAR_CASO,
+    /** ADMIN y coordinación: lectura de todo el módulo sin filtro de competencia (P2, 2026-12-15). Solo la recibe la coordinación en el contexto. */
+    LECTURA_GLOBAL
 }

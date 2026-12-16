@@ -3,7 +3,9 @@ package co.edu.udea.casilda.model.entity.uad;
 import co.edu.udea.casilda.model.entity.Auditable;
 import co.edu.udea.casilda.model.entity.ReporteCaso;
 import co.edu.udea.casilda.model.enums.uad.ActorRuta;
+import co.edu.udea.casilda.model.enums.uad.EquipoUad;
 import co.edu.udea.casilda.model.enums.uad.EstadoNoticia;
+import co.edu.udea.casilda.model.enums.uad.TipoDecision;
 import co.edu.udea.casilda.model.enums.uad.TipoNoticia;
 import co.edu.udea.casilda.model.enums.uad.TipoOrigenNoticia;
 import co.edu.udea.casilda.model.enums.uad.VinculacionInvestigado;
@@ -26,6 +28,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
@@ -112,6 +115,38 @@ public class UadNoticia extends Auditable {
 
     @Column(name = "presunto_responsable", length = 300)
     private String presuntoResponsable;
+
+    // ---- Última decisión de la evaluación (entrega 4, P3). Columnas nullable: las decisiones anteriores solo
+    // están en el historial como texto.
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "decision_tipo", length = 25)
+    private TipoDecision decisionTipo;
+
+    @Column(name = "decision_fecha")
+    private Instant decisionFecha;
+
+    @Column(name = "decision_profesional", length = 200)
+    private String decisionProfesional;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "decision_equipo", length = 10)
+    private EquipoUad decisionEquipo;
+
+    @Column(name = "decision_observaciones", columnDefinition = "text")
+    private String decisionObservaciones;
+
+    @Column(name = "decision_causal_codigo", length = 60)
+    private String decisionCausalCodigo;
+
+    @Column(name = "decision_entidad_codigo", length = 60)
+    private String decisionEntidadCodigo;
+
+    @Column(name = "decision_fecha_remision")
+    private LocalDate decisionFechaRemision;
+
+    @Column(name = "decision_justificacion", columnDefinition = "text")
+    private String decisionJustificacion;
 
     /** Vinculación vigente: la clasificada por la UAD o, si no hay, la declarada al radicar. */
     public VinculacionInvestigado vinculacionEfectiva() {

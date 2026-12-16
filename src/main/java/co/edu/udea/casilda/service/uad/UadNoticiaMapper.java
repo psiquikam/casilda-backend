@@ -53,7 +53,8 @@ public class UadNoticiaMapper {
             final UadSolicitudInformacion solicitud,
             final LocalDate hoy,
             final List<AccionNoticia> acciones,
-            final Map<AccionNoticia, String> motivos) {
+            final Map<AccionNoticia, String> motivos,
+            final UadResponses.DecisionRegistrada decision) {
         final ReporteCaso r = n.getTipo() == TipoNoticia.NDI ? n.getReporteCaso() : null;
         return new UadResponses.NoticiaDetalle(
                 n.getId().toString(),
@@ -79,7 +80,8 @@ public class UadNoticiaMapper {
                 solicitud(solicitud, hoy),
                 null,
                 acciones,
-                motivos);
+                motivos,
+                decision);
     }
 
     /** Solicitud de información con su respuesta, si la hay. La misma forma para la UAD y para el reportante. */
@@ -110,14 +112,16 @@ public class UadNoticiaMapper {
     }
 
     /**
-     * El reporte no guarda el nombre de quien reporta; si hubo sesión, se toma del usuario (PROVISIONAL:
-     * nombre completo en {@code primerNombre}). Solicitud directa = la persona afectada reporta.
+     * El reporte no guarda el nombre de quien reporta; si hubo sesión, se toma del usuario como un único
+     * {@code nombreCompleto} (entrega 4). Los campos separados van en nulo: el origen no los distingue.
+     * Solicitud directa = la persona afectada reporta.
      */
     private UadResponses.Reportante reportante(final ReporteCaso r) {
         final boolean directa = r.getTipoReportante() != TipoReportanteEnum.TERCERO;
         return new UadResponses.Reportante(
                 directa ? "DIRECTA" : "INDIRECTA",
-                r.getUsuario() == null ? null : r.getUsuario().getNombre(),
+                r.getUsuario() == null ? null : unir(r.getUsuario().getNombre()),
+                null,
                 null,
                 null,
                 null,

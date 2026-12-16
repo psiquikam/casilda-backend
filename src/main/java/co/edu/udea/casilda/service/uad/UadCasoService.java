@@ -3,20 +3,25 @@ package co.edu.udea.casilda.service.uad;
 import co.edu.udea.casilda.dto.request.uad.ExpedienteRequest;
 import co.edu.udea.casilda.dto.request.uad.RegistrarActuacionesRequest;
 import co.edu.udea.casilda.dto.request.uad.RemisionCompetenciaCasoRequest;
+import co.edu.udea.casilda.dto.request.uad.RemisionRutaRequest;
 import co.edu.udea.casilda.dto.request.uad.TrasladoRequest;
 import co.edu.udea.casilda.dto.response.uad.UadResponses;
 import co.edu.udea.casilda.exception.UadException;
 import co.edu.udea.casilda.model.entity.uad.UadCaso;
 import co.edu.udea.casilda.model.entity.uad.UadEvento;
 import co.edu.udea.casilda.model.entity.uad.UadNoticia;
+import co.edu.udea.casilda.model.entity.uad.UadRemisionRuta;
+import co.edu.udea.casilda.model.enums.uad.ActorRuta;
 import co.edu.udea.casilda.model.enums.uad.CatalogoUad;
 import co.edu.udea.casilda.model.enums.uad.EquipoUad;
 import co.edu.udea.casilda.model.enums.uad.EstadoGestionUad;
 import co.edu.udea.casilda.model.enums.uad.FaseUad;
+import co.edu.udea.casilda.model.enums.uad.FiltroEstadoGestion;
 import co.edu.udea.casilda.model.enums.uad.TipoEventoUad;
 import co.edu.udea.casilda.repository.uad.UadCasoRepository;
 import co.edu.udea.casilda.repository.uad.UadEventoRepository;
 import co.edu.udea.casilda.repository.uad.UadNoticiaRepository;
+import co.edu.udea.casilda.repository.uad.UadRemisionRutaRepository;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -40,7 +46,8 @@ import java.util.stream.Collectors;
  *
  * <p>Un caso es visible solo para el equipo responsable en la fase actual: el instructor en instrucción y el
  * decisor en decisión (UAD-CAS-04 a 08). Si no existe o no es visible, responde 404 sin revelar cuál de los
- * dos. Cada acción exige la {@code version} leída y deja un {@link UadEvento} append-only. Ninguna acción cierra
+ * dos. ADMIN actúa como ambos equipos y, con la coordinación, tiene lectura global (P2); la coordinación no escribe
+ * (403 {@code SIN_PERMISO}). Cada acción exige la {@code version} leída y deja un {@link UadEvento} append-only. Ninguna acción cierra
  * el caso CASILDA global (UAD-ID-10, UAD-SEG-04) ni envía correos (D-UAD-10).</p>
  */
 @Service
@@ -56,40 +63,61 @@ public class UadCasoService {
     private final UadCatalogoService catalogos;
     private final UadNoticiaMapper mapper;
     private final EntityManager entityManager;
+    private final UadRemisionRutaRepository remisionRutaRepository;
 
     // ------------------------------------------------------------------ lectura
 
     @Transactional(readOnly = true)
     public Page<UadResponses.CasoUadResumen> listar(final FaseUad fase, final Pageable pageable) {
-        final UadUsuarioActual.Actor actor = usuarioActual.conEquipo();
-        final Page<UadCaso> pagina = fase == null
-                ? casoRepository.findByEstadoGestionAndEquipoResponsableIn(EstadoGestionUad.ACTIVA, actor.equipos(), pageable)
-                : casoRepository.findByEstadoGestionAndEquipoResponsableInAndFaseActual(EstadoGestionUad.ACTIVA, actor.equipos(), fase, pageable);
+        return listar(fase, null, pageable);
+    }
+
+    /**
+     * Equipos: su bandeja activa ({@code estadoGestion} se ignora). Lectura global (ADMIN, coordinación): casos de
+     * ambos equipos, filtrados por {@code estadoGestion} ({@code ACTIVA} por defecto).
+     */
+    @Transactional(readOnly = true)
+    public Page<UadResponses.CasoUadResumen> listar(final FaseUad fase, final FiltroEstadoGestion estadoGestion, final Pageable pageable) {
+        final UadUsuarioActual.Actor actor = usuarioActual.paraLectura();
+        final Page<UadCaso> pagina;
+        if (actor.lecturaGlobal()) {
+            final Set<EstadoGestionUad> estados = (estadoGestion == null ? FiltroEstadoGestion.ACTIVA : estadoGestion).estados();
+            pagina = fase == null
+                    ? casoRepository.findByEstadoGestionIn(estados, pageable)
+                    : casoRepository.findByEstadoGestionInAndFaseActual(estados, fase, pageable);
+        } else {
+            pagina = fase == null
+                    ? casoRepository.findByEstadoGestionAndEquipoResponsableIn(EstadoGestionUad.ACTIVA, actor.equipos(), pageable)
+                    : casoRepository.findByEstadoGestionAndEquipoResponsableInAndFaseActual(EstadoGestionUad.ACTIVA, actor.equipos(), fase, pageable);
+        }
         final Map<UUID, List<String>> consecutivos = consecutivosPorCaso(pagina.map(UadCaso::getId).getContent());
         return pagina.map(c -> mapper.caso(c, consecutivos.getOrDefault(c.getId(), List.of())));
     }
 
     @Transactional(readOnly = true)
     public UadResponses.CasoUadDetalle obtener(final UUID casoUadId) {
-        return detalle(casoVisible(casoUadId, usuarioActual.conEquipo()));
+        return detalle(casoVisible(casoUadId, usuarioActual.paraLectura()));
     }
 
     @Transactional(readOnly = true)
     public List<UadResponses.ActuacionDisponible> catalogoActuaciones(final UUID casoUadId) {
-        final UadCaso c = casoVisible(casoUadId, usuarioActual.conEquipo());
-        return UadCatalogoActuaciones.paraCaso(c.getFaseActual(), c.getEquipoResponsable(), c.getEstadoGestion());
+        final UadUsuarioActual.Actor actor = usuarioActual.paraLectura();
+        final UadCaso c = casoVisible(casoUadId, actor);
+        final List<UadResponses.ActuacionDisponible> catalogo =
+                UadCatalogoActuaciones.paraCaso(c.getFaseActual(), c.getEquipoResponsable(), c.getEstadoGestion());
+        return esGestionable(c, actor) ? catalogo : UadCatalogoActuaciones.soloConsulta(catalogo, UadUsuarioActual.SOLO_CONSULTA);
     }
 
     @Transactional(readOnly = true)
     public List<UadResponses.EventoHistorial> historial(final UUID casoUadId) {
-        final UadCaso c = casoVisible(casoUadId, usuarioActual.conEquipo());
+        final UadCaso c = casoVisible(casoUadId, usuarioActual.paraLectura());
         return eventoRepository.findByCasoUadIdOrderByFechaAscIdAsc(c.getId()).stream().map(mapper::evento).toList();
     }
 
     /** Pruebas de las noticias admitidas en el caso: se conservan a través de equipos y fases (UAD-PRU-04). */
     @Transactional(readOnly = true)
     public List<UadResponses.EvidenciaMetadato> evidencias(final UUID casoUadId) {
-        final UadCaso c = casoVisible(casoUadId, usuarioActual.conEquipo());
+        final UadCaso c = casoVisible(casoUadId, usuarioActual.paraLectura());
         return noticiaRepository.findByCasoUadIdInOrderByFechaRecepcionAsc(List.of(c.getId())).stream()
                 .map(UadNoticia::getReporteCaso)
                 .filter(Objects::nonNull)
@@ -104,7 +132,7 @@ public class UadCasoService {
     @Transactional
     public UadResponses.ResultadoAccionCaso registrarExpediente(final UUID casoUadId, final ExpedienteRequest cuerpo) {
         final UadUsuarioActual.Actor actor = usuarioActual.conEquipo();
-        final UadCaso c = casoVisible(casoUadId, actor);
+        final UadCaso c = casoGestionable(casoUadId, actor);
         exigirActivo(c);
         exigirVersion(c, cuerpo.version());
         final String nuevo = vacioANulo(cuerpo.expedienteUad());
@@ -128,7 +156,7 @@ public class UadCasoService {
     @Transactional
     public UadResponses.ResultadoAccionCaso registrarActuaciones(final UUID casoUadId, final RegistrarActuacionesRequest cuerpo) {
         final UadUsuarioActual.Actor actor = usuarioActual.conEquipo();
-        final UadCaso c = casoVisible(casoUadId, actor);
+        final UadCaso c = casoGestionable(casoUadId, actor);
         exigirActivo(c);
         exigirVersion(c, cuerpo.version());
         final Map<String, String> errores = UadCatalogoActuaciones.validar(cuerpo.actuaciones(),
@@ -156,7 +184,7 @@ public class UadCasoService {
     @Transactional
     public UadResponses.ResultadoAccionCaso finalizarInstruccion(final UUID casoUadId, final TrasladoRequest cuerpo) {
         final UadUsuarioActual.Actor actor = usuarioActual.conEquipo();
-        final UadCaso c = casoVisible(casoUadId, actor);
+        final UadCaso c = casoGestionable(casoUadId, actor);
         exigirActivo(c);
         if (c.getFaseActual() != FaseUad.INSTRUCCION) {
             throw new UadException(HttpStatus.CONFLICT, "FASE_NO_PERMITE", "El caso no está en instrucción.");
@@ -190,7 +218,7 @@ public class UadCasoService {
     @Transactional
     public UadResponses.ResultadoAccionCaso remitirPorCompetencia(final UUID casoUadId, final RemisionCompetenciaCasoRequest cuerpo) {
         final UadUsuarioActual.Actor actor = usuarioActual.conEquipo();
-        final UadCaso c = casoVisible(casoUadId, actor);
+        final UadCaso c = casoGestionable(casoUadId, actor);
         exigirActivo(c);
         exigirVersion(c, cuerpo.version());
         final Map<String, String> errores = new LinkedHashMap<>();
@@ -204,6 +232,13 @@ public class UadCasoService {
 
         c.setEstadoGestion(EstadoGestionUad.FINALIZADA);
         c.setMotivoFinGestion("REMITIDA_POR_COMPETENCIA");
+        // Datos estructurados de la remisión (P3).
+        c.setRemisionEntidadCodigo(cuerpo.entidadDestinatariaCodigo());
+        c.setRemisionFechaRemision(cuerpo.fechaRemision());
+        c.setRemisionJustificacion(vacioANulo(cuerpo.justificacion()));
+        c.setRemisionFechaRegistro(Instant.now());
+        c.setRemisionProfesional(actor.nombre());
+        c.setRemisionEquipo(c.getEquipoResponsable());
         casoRepository.saveAndFlush(c);
         final UadEvento e = evento(c, TipoEventoUad.REMISION_COMPETENCIA,
                 "Remisión por competencia a " + catalogos.nombreDe(CatalogoUad.ENTIDAD_REMISION, cuerpo.entidadDestinatariaCodigo())
@@ -212,16 +247,78 @@ public class UadCasoService {
         return resultado(c, actor, List.of(e), List.of());
     }
 
+    // ------------------------------------------------------------------ remisión a la Ruta (P5)
+
+    static final String PENDIENTE_RECEPCION =
+            "Pendiente de recepción: el actor destino aún no tiene bandeja de remisiones de la UAD.";
+
+    /**
+     * Remite el caso a otro actor de la Ruta Violeta. La gestión UAD sigue ACTIVA, sin cambio de fase ni equipo, y se
+     * conserva el {@code casoId}. Solo se registra en {@code uad_remision_ruta} ({@code PENDIENTE_RECEPCION}): ningún
+     * módulo destino la recibe todavía (ver docs/UAD_BACKEND_ENTREGA4.md).
+     */
+    @Transactional
+    public UadResponses.ResultadoAccionCaso remitirARuta(final UUID casoUadId, final RemisionRutaRequest cuerpo) {
+        final UadUsuarioActual.Actor actor = usuarioActual.conEquipo();
+        final UadCaso c = casoGestionable(casoUadId, actor);
+        exigirActivo(c);
+        exigirVersion(c, cuerpo.version());
+        final String motivo = vacioANulo(cuerpo.motivo());
+        if (motivo == null || motivo.length() < 10 || motivo.length() > 2000) {
+            throw UadException.validacion(Map.of("motivo", "El motivo debe tener entre 10 y 2000 caracteres."));
+        }
+        // Como una actuación ordinaria: no cambia fase ni estado, pero sí la versión (ver registrarActuaciones).
+        entityManager.lock(c, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
+        final UadRemisionRuta remision = new UadRemisionRuta();
+        remision.setCasoUad(c);
+        remision.setCasoId(c.getCasoId());
+        remision.setActorDestino(cuerpo.actorDestino());
+        remision.setMotivo(motivo);
+        remision.setFecha(Instant.now());
+        remision.setProfesional(actor.nombre());
+        remision.setEquipo(c.getEquipoResponsable());
+        remision.setFase(c.getFaseActual());
+        remision.setEstadoRecepcion(UadRemisionRuta.PENDIENTE_RECEPCION);
+        remisionRutaRepository.save(remision);
+        final UadEvento e = evento(c, TipoEventoUad.REMISION_RUTA,
+                "Remisión a " + nombreActor(cuerpo.actorDestino()) + " (otro actor de la Ruta Violeta).",
+                actor, c.getFaseActual(), null, null, motivo);
+        return resultado(c, actor, List.of(e),
+                List.of(new UadResponses.NotificacionEstado("REMISION_INTERNA", "ACTOR_DESTINO", "PENDIENTE", PENDIENTE_RECEPCION)));
+    }
+
+    static String nombreActor(final ActorRuta actor) {
+        return switch (actor) {
+            case EQUIPO_ATENCION -> "Equipo de Atención";
+            case LINEA_ALMA -> "Línea Alma";
+            case SEGURIDAD -> "Seguridad de Personas y Bienes";
+        };
+    }
+
     // ------------------------------------------------------------------ apoyo
 
-    /** 404 si no existe o no es del equipo y la fase del usuario: no se revela cuál de los dos. */
+    /** Lectura. 404 si no existe o no es visible para el usuario: no se revela cuál de los dos. */
     UadCaso casoVisible(final UUID id, final UadUsuarioActual.Actor actor) {
         final UadCaso c = casoRepository.findById(id).orElseThrow(UadException::noEncontrado);
         if (!esVisible(c, actor)) throw UadException.noEncontrado();
         return c;
     }
 
+    /** Escritura. 404 si no lo ve; 403 {@code SIN_PERMISO} si lo ve solo por lectura global (coordinación). */
+    UadCaso casoGestionable(final UUID id, final UadUsuarioActual.Actor actor) {
+        final UadCaso c = casoVisible(id, actor);
+        if (!esGestionable(c, actor)) {
+            throw new UadException(HttpStatus.FORBIDDEN, "SIN_PERMISO", "Su rol es de solo consulta en el módulo UAD.");
+        }
+        return c;
+    }
+
+    /** Lectura global (ADMIN, coordinación) o equipo responsable en la fase actual (UAD-CAS-04 a 08). */
     static boolean esVisible(final UadCaso c, final UadUsuarioActual.Actor actor) {
+        return actor.lecturaGlobal() || esGestionable(c, actor);
+    }
+
+    static boolean esGestionable(final UadCaso c, final UadUsuarioActual.Actor actor) {
         return actor.equipos().contains(c.getEquipoResponsable());
     }
 
@@ -250,7 +347,20 @@ public class UadCasoService {
                 c.getId().toString(), c.getCasoId(), c.getExpedienteUad(), consecutivos, c.getVictimaNombre(), c.getVinculacionInvestigado(),
                 c.getFechaAdmision(), c.getFaseActual(), c.getEquipoResponsable(), c.getEstadoGestion(), c.getVersion(),
                 c.getMotivoFinGestion(), c.getFechaUltimoTraslado(),
-                UadCompetencia.equipoInstructor(c.getVinculacionInvestigado()), UadCompetencia.equipoDecisor(c.getVinculacionInvestigado()));
+                UadCompetencia.equipoInstructor(c.getVinculacionInvestigado()), UadCompetencia.equipoDecisor(c.getVinculacionInvestigado()),
+                remision(c),
+                remisionRutaRepository.findByCasoUadIdOrderByFechaAsc(c.getId()).stream()
+                        .map(r -> new UadResponses.RemisionRuta(r.getId().toString(), r.getActorDestino(), r.getMotivo(), r.getFecha(),
+                                r.getProfesional(), r.getEquipo(), r.getFase(), r.getEstadoRecepcion()))
+                        .toList());
+    }
+
+    /** Remisión por competencia estructurada (P3). Nula si no la hay o es anterior a la entrega 4. */
+    private UadResponses.RemisionCaso remision(final UadCaso c) {
+        if (c.getRemisionEntidadCodigo() == null) return null;
+        return new UadResponses.RemisionCaso(c.getRemisionFechaRegistro(), c.getRemisionProfesional(), c.getRemisionEquipo(),
+                c.getRemisionEntidadCodigo(), catalogos.nombreDe(CatalogoUad.ENTIDAD_REMISION, c.getRemisionEntidadCodigo()),
+                c.getRemisionFechaRemision(), c.getRemisionJustificacion());
     }
 
     private Map<UUID, List<String>> consecutivosPorCaso(final List<UUID> ids) {

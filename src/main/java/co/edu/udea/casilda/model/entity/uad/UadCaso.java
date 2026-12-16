@@ -20,6 +20,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
@@ -73,6 +74,27 @@ public class UadCaso extends Auditable {
 
     @Column(name = "fecha_ultimo_traslado")
     private Instant fechaUltimoTraslado;
+
+    // ---- Remisión por competencia del caso (entrega 4, P3). Columnas nullable.
+
+    @Column(name = "remision_entidad_codigo", length = 60)
+    private String remisionEntidadCodigo;
+
+    @Column(name = "remision_fecha_remision")
+    private LocalDate remisionFechaRemision;
+
+    @Column(name = "remision_justificacion", columnDefinition = "text")
+    private String remisionJustificacion;
+
+    @Column(name = "remision_fecha_registro")
+    private Instant remisionFechaRegistro;
+
+    @Column(name = "remision_profesional", length = 200)
+    private String remisionProfesional;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "remision_equipo", length = 10)
+    private EquipoUad remisionEquipo;
 
     @Version
     @Column(name = "version", nullable = false)

@@ -6,6 +6,7 @@ import co.edu.udea.casilda.exception.UadException;
 import co.edu.udea.casilda.exception.UadExceptionHandler;
 import co.edu.udea.casilda.model.enums.uad.EquipoUad;
 import co.edu.udea.casilda.service.uad.UadNoticiaService;
+import co.edu.udea.casilda.service.uad.UadLimiteEnviosNda;
 import co.edu.udea.casilda.service.uad.UadRadicacionService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
@@ -38,14 +39,18 @@ class UadControllersTest {
 
     private UadNoticiaService noticias;
     private UadRadicacionService radicacion;
+    private UadLimiteEnviosNda limite;
+    private co.edu.udea.casilda.service.uad.UadCasoService casos;
     private MockMvc mvc;
 
     @BeforeEach
     void setUp() {
         noticias = mock(UadNoticiaService.class);
         radicacion = mock(UadRadicacionService.class);
+        limite = mock(UadLimiteEnviosNda.class);
+        casos = mock(co.edu.udea.casilda.service.uad.UadCasoService.class);
         final ObjectMapper json = new ObjectMapper().registerModule(new JavaTimeModule());
-        mvc = MockMvcBuilders.standaloneSetup(new UadNoticiaController(noticias), new UadRadicacionController(radicacion))
+        mvc = MockMvcBuilders.standaloneSetup(new UadNoticiaController(noticias), new UadRadicacionController(radicacion, limite))
                 .setControllerAdvice(new UadExceptionHandler(), new GlobalExceptionHandler())
                 .setMessageConverters(new MappingJackson2HttpMessageConverter(json))
                 .build();
@@ -138,5 +143,100 @@ class UadControllersTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.validationErrors.descripcionHechos").exists());
         verify(radicacion, never()).radicarNda(any());
+    }
+
+    // ------------------------------------------------------------------ entrega 4 (T4, T1, P5)
+
+    @Test
+    void enumInvalidoEnQueryResponde400ValidacionNo500() throws Exception {
+        mvc.perform(get("/uad/noticias").param("tipo", "OTRO"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"))
+                .andExpect(jsonPath("$.validationErrors.tipo").exists());
+    }
+
+    @Test
+    void parametroObligatorioAusenteResponde400Validacion() throws Exception {
+        mvc.perform(get("/uad/noticias"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"));
+    }
+
+    @Test
+    void errorDeValidLlevaCodigoValidacion() throws Exception {
+        mvc.perform(post("/uad/noticias/" + UUID.randomUUID() + "/decisiones").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tipo\":\"INHIBITORIO\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"))
+                .andExpect(jsonPath("$.validationErrors.version").exists());
+    }
+
+    @Test
+    void jsonIlegibleOEnumInvalidoEnCuerpoResponde400Validacion() throws Exception {
+        mvc.perform(post("/uad/noticias/" + UUID.randomUUID() + "/decisiones").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tipo\":\"NO_EXISTE\",\"version\":1}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"));
+    }
+
+    @Test
+    void ndaExcedidaResponde429ConRetryAfter() throws Exception {
+        org.mockito.Mockito.doThrow(new co.edu.udea.casilda.exception.UadLimiteEnviosException(420)).when(limite).registrar(any());
+        mvc.perform(post("/uad/noticias-anonimas").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"descripcionHechos\":\"Relato ficticio con detalle suficiente.\"}"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "420"))
+                .andExpect(jsonPath("$.codigo").value("DEMASIADOS_ENVIOS"));
+        verify(radicacion, never()).radicarNda(any());
+    }
+
+    @Test
+    void ndaInvalidaNoConsumeCupo() throws Exception {
+        mvc.perform(post("/uad/noticias-anonimas").contentType(MediaType.APPLICATION_JSON).content("{\"descripcionHechos\":\"corto\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"));
+        verify(limite, never()).registrar(any());
+    }
+
+    @Test
+    void ndaUsaLaIpDelProxyParaElLimite() throws Exception {
+        when(radicacion.radicarNda(any())).thenReturn(new UadResponses.RadicacionNda("NDA-2026-000009", Instant.parse("2026-11-15T20:00:00Z")));
+        mvc.perform(post("/uad/noticias-anonimas").contentType(MediaType.APPLICATION_JSON).header("X-Forwarded-For", "203.0.113.5, 10.0.0.1")
+                        .content("{\"descripcionHechos\":\"Relato ficticio con detalle suficiente.\"}"))
+                .andExpect(status().isCreated());
+        verify(limite).registrar("203.0.113.5");
+    }
+
+    @Test
+    void remisionRutaSinActorOConMotivoCortoResponde400() throws Exception {
+        final MockMvc casosMvc = MockMvcBuilders.standaloneSetup(new UadCasoController(casos))
+                .setControllerAdvice(new UadExceptionHandler(), new GlobalExceptionHandler())
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper().registerModule(new JavaTimeModule())))
+                .build();
+        casosMvc.perform(post("/uad/casos/" + UUID.randomUUID() + "/remisiones-ruta").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"motivo\":\"corto\",\"version\":1}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"))
+                .andExpect(jsonPath("$.validationErrors.actorDestino").exists())
+                .andExpect(jsonPath("$.validationErrors.motivo").exists());
+        casosMvc.perform(get("/uad/casos").param("estadoGestion", "OTRO"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"))
+                .andExpect(jsonPath("$.validationErrors.estadoGestion").value("Valor no válido."));
+        verify(casos, never()).remitirARuta(any(), any());
+    }
+
+    @Test
+    void remisionRutaValidaLlegaAlServicio() throws Exception {
+        final MockMvc casosMvc = MockMvcBuilders.standaloneSetup(new UadCasoController(casos))
+                .setControllerAdvice(new UadExceptionHandler(), new GlobalExceptionHandler())
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper().registerModule(new JavaTimeModule())))
+                .build();
+        final UUID id = UUID.randomUUID();
+        when(casos.remitirARuta(eq(id), any())).thenReturn(new UadResponses.ResultadoAccionCaso(true, null, List.of(), List.of()));
+        casosMvc.perform(post("/uad/casos/" + id + "/remisiones-ruta").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"actorDestino\":\"SEGURIDAD\",\"motivo\":\"Motivo suficiente para remitir.\",\"version\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.visibleParaUsuario").value(true));
     }
 }
