@@ -166,6 +166,40 @@ class SecuenciaDespliegueLineaAlmaIntegrationTest {
                 """, Integer.class));
     }
 
+    @Test
+    void lasMigracionesNoReutilizanValoresReservadosDeEndpoints() throws Exception {
+        for (String script : List.of("update_roles_catalogo_linea_alma.sql",
+                "update_ciclo_caso_psicologia.sql", "update_fase3_formulario_violeta.sql")) {
+            for (boolean utilizada : List.of(true, false)) {
+                long reservado = jdbc.queryForObject("""
+                        SELECT setval(pg_get_serial_sequence('endpoint', 'id'),
+                                      (SELECT MAX(id) + 10000 FROM endpoint), ?)
+                        """, Long.class, utilizada);
+                ejecutar(script);
+                long siguiente = jdbc.queryForObject(
+                        "SELECT nextval(pg_get_serial_sequence('endpoint', 'id'))", Long.class);
+                assertTrue(siguiente > reservado, script + ": reutilizó un valor reservado");
+            }
+        }
+    }
+
+    @Test
+    void lasMigracionesAdelantanUnaSecuenciaAtrasadaONoUtilizada() throws Exception {
+        for (String script : List.of("update_roles_catalogo_linea_alma.sql",
+                "update_ciclo_caso_psicologia.sql", "update_fase3_formulario_violeta.sql")) {
+            for (boolean igualAlMaximo : List.of(false, true)) {
+                long maximo = jdbc.queryForObject("SELECT MAX(id) FROM endpoint", Long.class);
+                jdbc.queryForObject("""
+                        SELECT setval(pg_get_serial_sequence('endpoint', 'id'), ?, false)
+                        """, Long.class, igualAlMaximo ? maximo : 1L);
+                ejecutar(script);
+                long siguiente = jdbc.queryForObject(
+                        "SELECT nextval(pg_get_serial_sequence('endpoint', 'id'))", Long.class);
+                assertTrue(siguiente > maximo, script + ": secuencia no sincronizada");
+            }
+        }
+    }
+
     private void ejecutar(String script) throws Exception {
         String sql = Files.readString(Path.of("database", script)).replace("\r\n", "\n");
         try (Connection conexion = dataSource.getConnection(); Statement sentencia = conexion.createStatement()) {

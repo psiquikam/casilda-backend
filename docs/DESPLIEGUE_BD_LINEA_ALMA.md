@@ -33,6 +33,9 @@ psql "$CADENA_DE_CONEXION" -v ON_ERROR_STOP=1 -1 -f <script>.sql
 
 `-1` envuelve el script en una transacción. Los scripts que ya traen `BEGIN`/`COMMIT` se ejecutan
 igual, sin `-1`. Si un script falla, no seguir con el siguiente.
+Los pasos 15 a 17 ajustan la secuencia de endpoints sin reducir los valores reservados. Mantener
+detenidas las escrituras concurrentes durante su ejecución: los cambios de secuencia no se revierten
+con la transacción.
 
 ## Lista de scripts, en orden
 
