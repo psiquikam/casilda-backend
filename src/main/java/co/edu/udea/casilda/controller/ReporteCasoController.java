@@ -39,6 +39,16 @@ public class ReporteCasoController {
 
     private final ReporteCasoService reporteCasoService;
     private final MisReportesService misReportesService;
+    private final co.edu.udea.casilda.service.ReportesRecibidosService reportesRecibidosService;
+
+    @GetMapping("/recibidos")
+    @Operation(summary = "Reportes recibidos por Equipo de Atención",
+            description = "Coordinación y ADMIN, del más reciente al más antiguo. **Requiere autenticación.**")
+    public ResponseEntity<Page<co.edu.udea.casilda.dto.response.ReporteRecibidoResponse>> recibidos(
+            @RequestParam(defaultValue = "0") final int page,
+            @RequestParam(defaultValue = "20") final int size) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(reportesRecibidosService.listar(page, size));
+    }
 
     @GetMapping("/mis-reportes")
     @Operation(summary = "Mis reportes",
