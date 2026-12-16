@@ -77,7 +77,7 @@ public class UadRadicacionService {
     }
 
     @Transactional
-    public UadResponses.RadicacionNda radicarNda radicarNda(final RadicacionNdaRequest cuerpo) {
+    public UadResponses.RadicacionNda radicarNda(final RadicacionNdaRequest cuerpo) {
         final UadNoticia n = new UadNoticia();
         n.setTipo(TipoNoticia.NDA);
         n.setConsecutivo(consecutivos.siguiente(TipoNoticia.NDA));
