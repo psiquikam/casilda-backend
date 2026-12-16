@@ -41,16 +41,33 @@ INSERT INTO endpoint (id, path, http_method, activo, publico) VALUES
     (917, '/uad/casos/*/historial', 'GET', true, false),
     (918, '/uad/casos/*/traslado-decision', 'POST', true, false),
     (919, '/uad/casos/*/remisiones-competencia', 'POST', true, false),
-    (920, '/uad/casos/*/evidencias', 'GET', true, false)
+    (920, '/uad/casos/*/evidencias', 'GET', true, false),
+    (921, '/uad/casos/*/remisiones-ruta', 'POST', true, false),
+    (922, '/mis-reportes', 'GET', true, false),
+    (923, '/mis-reportes/*', 'GET', true, false),
+    (924, '/reportes/*/solicitudes-informacion/*/respuesta', 'POST', true, false)
 ON CONFLICT (id) DO UPDATE SET path = EXCLUDED.path, http_method = EXCLUDED.http_method, activo = true, publico = EXCLUDED.publico;
 
 INSERT INTO endpointrole (idendpoint, idrol)
 SELECT e.id, r.id FROM endpoint e JOIN rol r ON r.codigo IN ('UAD_EQUIPO_3', 'UAD_EQUIPO_4')
-WHERE e.id BETWEEN 900 AND 910 OR e.id BETWEEN 912 AND 920
+WHERE e.id BETWEEN 900 AND 910 OR e.id BETWEEN 912 AND 921
+ON CONFLICT (idendpoint, idrol) DO NOTHING;
+
+-- Entrega 4 (database/uad_modulo_entrega4.sql): ADMIN todas las rutas de gestión; coordinación solo los GET.
+INSERT INTO endpointrole (idendpoint, idrol)
+SELECT e.id, r.id FROM endpoint e JOIN rol r ON r.codigo = 'ADMIN'
+WHERE e.id BETWEEN 900 AND 910 OR e.id BETWEEN 912 AND 921
 ON CONFLICT (idendpoint, idrol) DO NOTHING;
 
 INSERT INTO endpointrole (idendpoint, idrol)
-SELECT 900, r.id FROM rol r WHERE r.codigo IN ('UAD_COORDINACION', 'ADMIN')
+SELECT e.id, r.id FROM endpoint e JOIN rol r ON r.codigo = 'UAD_COORDINACION'
+WHERE (e.id BETWEEN 900 AND 910 OR e.id BETWEEN 912 AND 920) AND e.http_method = 'GET'
+ON CONFLICT (idendpoint, idrol) DO NOTHING;
+
+-- Entrega 3: «Mis reportes» para el rol USUARIO.
+INSERT INTO endpointrole (idendpoint, idrol)
+SELECT e.id, r.id FROM endpoint e JOIN rol r ON r.codigo = 'USUARIO'
+WHERE e.id BETWEEN 922 AND 924
 ON CONFLICT (idendpoint, idrol) DO NOTHING;
 
 INSERT INTO rutaactivacion (id, codigo, nombre, activo) VALUES (2, 'UAD_3_4', 'UAD 3 y 4 (Unidad de asuntos disciplinarios)', true)
