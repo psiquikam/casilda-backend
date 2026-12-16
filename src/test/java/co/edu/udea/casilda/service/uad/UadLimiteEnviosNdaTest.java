@@ -2,6 +2,8 @@ package co.edu.udea.casilda.service.uad;
 
 import co.edu.udea.casilda.exception.UadLimiteEnviosException;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.convert.ApplicationConversionService;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -106,5 +108,20 @@ class UadLimiteEnviosNdaTest {
         final UadLimiteEnviosNda l = limite(100);
         for (int i = 0; i < 3; i++) l.registrar(null);
         assertThrows(UadLimiteEnviosException.class, () -> l.registrar(null));
+    }
+
+    @Test
+    void springCreaElBeanConLosValoresPorDefecto() {
+        // Regresión: con dos constructores y ninguno marcado, Spring no podía crear el bean y no arrancaba el contexto.
+        // Como en la aplicación: Spring Boot registra su servicio de conversión (String -> Duration, p. ej. PT10M).
+        new ApplicationContextRunner()
+                .withInitializer(c -> c.getBeanFactory().setConversionService(ApplicationConversionService.getSharedInstance()))
+                .withBean(UadLimiteEnviosNda.class)
+                .run(contexto -> {
+                    assertTrue(contexto.getStartupFailure() == null, () -> String.valueOf(contexto.getStartupFailure()));
+                    final UadLimiteEnviosNda l = contexto.getBean(UadLimiteEnviosNda.class);
+                    for (int i = 0; i < 3; i++) l.registrar("203.0.113.7");
+                    assertThrows(UadLimiteEnviosException.class, () -> l.registrar("203.0.113.7"));
+                });
     }
 }

@@ -1,6 +1,7 @@
 package co.edu.udea.casilda.service.uad;
 
 import co.edu.udea.casilda.exception.UadLimiteEnviosException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -45,6 +46,7 @@ public class UadLimiteEnviosNda {
     /** Marcas de tiempo (ms) de los envíos aceptados por clave, en orden de acceso (LRU). */
     private final LinkedHashMap<String, Deque<Long>> envios;
 
+    @Autowired
     public UadLimiteEnviosNda(
             @Value("${uad.nda.limite.habilitado:true}") final boolean habilitado,
             @Value("${uad.nda.limite.corta.maximo:3}") final int maximoCorto,
