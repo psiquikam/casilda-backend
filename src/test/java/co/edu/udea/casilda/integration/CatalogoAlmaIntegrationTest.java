@@ -1,6 +1,7 @@
 package co.edu.udea.casilda.integration;
 
 import jakarta.persistence.EntityManager;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.FileSystemResource;
@@ -30,6 +31,11 @@ class CatalogoAlmaIntegrationTest extends IntegrationTestBase {
 
     @Autowired
     private EntityManager entityManager;
+
+    @BeforeEach
+    void aislarCatalogos() {
+        jdbcTemplate.update("DELETE FROM catalogoalmaitem");
+    }
 
     @Test
     @Transactional
