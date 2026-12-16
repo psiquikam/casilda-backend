@@ -20,8 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -35,6 +37,10 @@ class UadIntegrationTest extends IntegrationTestBase {
 
     private static final String E3 = "uad.e3@udea.edu.co";
     private static final String E4 = "uad.e4@udea.edu.co";
+    private static final String ADMIN = "admin@udea.edu.co";
+    private static final String COORD = "uad.coord@udea.edu.co";
+    private static final String USUARIO = "user@udea.edu.co";
+    private static final java.util.concurrent.atomic.AtomicInteger ORIGEN = new java.util.concurrent.atomic.AtomicInteger(1);
 
     @Autowired
     private UadNoticiaRepository noticias;
@@ -50,6 +56,7 @@ class UadIntegrationTest extends IntegrationTestBase {
 
     private String radicarNda(final String authorization) throws Exception {
         var peticion = post("/uad/noticias-anonimas").contentType(APPLICATION_JSON)
+                .header("X-Forwarded-For", "10.0.%d.%d".formatted(ORIGEN.get() / 250, ORIGEN.getAndIncrement() % 250 + 1))
                 .content("{\"descripcionHechos\":\"Relato ficticio de prueba con detalle suficiente.\",\"vinculacionDeclarada\":\"DOCENTE_CATEDRA\"}");
         if (authorization != null) peticion = peticion.header("Authorization", authorization);
         final String cuerpo = mockMvc.perform(peticion)
@@ -68,7 +75,14 @@ class UadIntegrationTest extends IntegrationTestBase {
     }
 
     private String radicarNdiDocente() throws Exception {
-        final String cuerpo = mockMvc.perform(post("/reportes").contentType(APPLICATION_JSON).content("""
+        return radicarNdiDocente(null);
+    }
+
+    /** Con {@code authorization}, el reporte queda a nombre de esa cuenta (puede responder solicitudes, T5). */
+    private String radicarNdiDocente(final String authorization) throws Exception {
+        var peticion = post("/reportes").contentType(APPLICATION_JSON);
+        if (authorization != null) peticion = peticion.header("Authorization", authorization);
+        final String cuerpo = mockMvc.perform(peticion.content("""
                         {
                           "tipoDocumentoId": 1,
                           "numeroDocumento": "1020304050",
@@ -241,18 +255,195 @@ class UadIntegrationTest extends IntegrationTestBase {
     void autorizacionPorRol() throws Exception {
         // Profesional del Equipo de Atención: la ruta no lo autoriza.
         mockMvc.perform(get("/uad/contexto").header("Authorization", bearer("profesional@udea.edu.co"))).andExpect(status().isForbidden());
-        // ADMIN ve el contexto vacío, pero no las bandejas (catálogo de roles §1, D-UAD-03).
-        mockMvc.perform(get("/uad/contexto").header("Authorization", bearer("admin@udea.edu.co")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.equipos").isEmpty());
-        mockMvc.perform(get("/uad/noticias").param("tipo", "NDA").header("Authorization", bearer("admin@udea.edu.co"))).andExpect(status().isForbidden());
-        // Coordinación sin matriz aprobada: contexto sin capacidades.
-        mockMvc.perform(get("/uad/contexto").header("Authorization", bearer("uad.coord@udea.edu.co")))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.coordinacion").value(true)).andExpect(jsonPath("$.capacidades").isEmpty());
-        // ADMIN y coordinación tampoco tienen la bandeja de casos.
-        mockMvc.perform(get("/uad/casos").header("Authorization", bearer("admin@udea.edu.co"))).andExpect(status().isForbidden());
-        mockMvc.perform(get("/uad/casos").header("Authorization", bearer("uad.coord@udea.edu.co"))).andExpect(status().isForbidden());
+        // ADMIN (P2, entrega 4): actúa como ambos equipos.
+        mockMvc.perform(get("/uad/contexto").header("Authorization", bearer(ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.equipos", org.hamcrest.Matchers.contains("EQUIPO_3", "EQUIPO_4")))
+                .andExpect(jsonPath("$.coordinacion").value(false))
+                .andExpect(jsonPath("$.capacidades", org.hamcrest.Matchers.hasItems("EVALUAR_NOTICIA", "GESTIONAR_CASO")))
+                .andExpect(jsonPath("$.capacidades", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("LECTURA_GLOBAL"))));
+        // Coordinación: solo lectura global.
+        mockMvc.perform(get("/uad/contexto").header("Authorization", bearer(COORD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.coordinacion").value(true))
+                .andExpect(jsonPath("$.equipos").isEmpty())
+                .andExpect(jsonPath("$.capacidades", org.hamcrest.Matchers.containsInAnyOrder("VER_NDI", "VER_NDA", "VER_CASOS", "LECTURA_GLOBAL")));
+        mockMvc.perform(get("/uad/noticias").param("tipo", "NDA").header("Authorization", bearer(ADMIN))).andExpect(status().isOk());
+        mockMvc.perform(get("/uad/casos").header("Authorization", bearer(COORD))).andExpect(status().isOk());
         // Sin sesión: denegado.
         mockMvc.perform(get("/uad/noticias").param("tipo", "NDA")).andExpect(status().isUnauthorized());
         mockMvc.perform(get("/uad/casos")).andExpect(status().isUnauthorized());
+        // T4: enum inválido en query → 400 VALIDACION (antes 500).
+        mockMvc.perform(get("/uad/noticias").param("tipo", "OTRO").header("Authorization", bearer(E3)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("VALIDACION"));
+    }
+
+    @Test
+    void adminActuaComoAmbosEquiposYCoordinacionSoloLee() throws Exception {
+        final String consecutivo = radicarNdiDocente();
+        final UUID id = noticias.findAll().stream().filter(n -> n.getConsecutivo().equals(consecutivo)).findFirst().orElseThrow().getId();
+        // La NDI de un docente solo la ve el Equipo 3, pero ADMIN y coordinación la leen.
+        assertTrue(consecutivos(ADMIN, "NDI").contains(consecutivo));
+        assertTrue(consecutivos(COORD, "NDI").contains(consecutivo));
+        final JsonNode vistaCoord = objectMapper.readTree(mockMvc.perform(get("/uad/noticias/" + id).header("Authorization", bearer(COORD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accionesDisponibles", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("CONTINUAR_TRAMITE"))))
+                .andExpect(jsonPath("$.motivosNoDisponible.CONTINUAR_TRAMITE").value("Su rol es de solo consulta."))
+                .andReturn().getResponse().getContentAsString());
+        final long version = vistaCoord.get("version").asLong();
+        final String continuar = """
+                {"tipo":"CONTINUAR_TRAMITE","version":%d,"continuarTramite":{"modoCaso":"CREAR_NUEVO"}}""".formatted(version);
+        // Escritura de la coordinación: 403 SIN_PERMISO en el filtro (la ruta POST no está autorizada para su rol).
+        mockMvc.perform(post("/uad/noticias/" + id + "/decisiones").header("Authorization", bearer(COORD)).contentType(APPLICATION_JSON).content(continuar))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.codigo").value("SIN_PERMISO"));
+        // ADMIN decide: firma con el equipo instructor y la decisión queda estructurada.
+        final String caso = objectMapper.readTree(mockMvc.perform(post("/uad/noticias/" + id + "/decisiones").header("Authorization", bearer(ADMIN))
+                                .contentType(APPLICATION_JSON).content(continuar))
+                        .andExpect(status().isOk())
+                        .andExpect(jsonPath("$.noticia.decision.tipo").value("CONTINUAR_TRAMITE"))
+                        .andExpect(jsonPath("$.noticia.decision.equipo").value("EQUIPO_3"))
+                        .andReturn().getResponse().getContentAsString())
+                .get("casoUad").get("casoUadId").asText();
+        final String base = "/uad/casos/" + caso;
+
+        // Remisión a la Ruta por ADMIN: la gestión sigue activa y queda en remisionesRuta.
+        long v = versionCaso(ADMIN, caso);
+        mockMvc.perform(post(base + "/remisiones-ruta").header("Authorization", bearer(ADMIN)).contentType(APPLICATION_JSON)
+                        .content("{\"actorDestino\":\"LINEA_ALMA\",\"motivo\":\"Requiere acompañamiento psicosocial.\",\"version\":%d}".formatted(v)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.caso.estadoGestion").value("ACTIVA"))
+                .andExpect(jsonPath("$.caso.version").value(v + 1))
+                .andExpect(jsonPath("$.caso.remisionesRuta[0].actorDestino").value("LINEA_ALMA"))
+                .andExpect(jsonPath("$.caso.remisionesRuta[0].estadoRecepcion").value("PENDIENTE_RECEPCION"))
+                .andExpect(jsonPath("$.eventos[0].tipo").value("REMISION_RUTA"))
+                .andExpect(jsonPath("$.notificaciones[0].evento").value("REMISION_INTERNA"))
+                .andExpect(jsonPath("$.notificaciones[0].destinatario").value("ACTOR_DESTINO"));
+        // Motivo corto: 400 VALIDACION de @Valid con codigo.
+        mockMvc.perform(post(base + "/remisiones-ruta").header("Authorization", bearer(E3)).contentType(APPLICATION_JSON)
+                        .content("{\"actorDestino\":\"SEGURIDAD\",\"motivo\":\"corto\",\"version\":%d}".formatted(v + 1)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.codigo").value("VALIDACION"))
+                .andExpect(jsonPath("$.validationErrors.motivo").exists());
+        // Coordinación: lee el caso y su catálogo, pero no ejecuta nada.
+        mockMvc.perform(get(base + "/actuaciones/catalogo").header("Authorization", bearer(COORD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.ejecutable == true)]").isEmpty());
+        mockMvc.perform(post(base + "/remisiones-ruta").header("Authorization", bearer(COORD)).contentType(APPLICATION_JSON)
+                        .content("{\"actorDestino\":\"SEGURIDAD\",\"motivo\":\"Motivo suficiente para remitir.\",\"version\":%d}".formatted(v + 1)))
+                .andExpect(status().isForbidden());
+
+        // Remisión por competencia (Equipo 3) y lectura de finalizados con estadoGestion.
+        v = versionCaso(E3, caso);
+        mockMvc.perform(post(base + "/remisiones-competencia").header("Authorization", bearer(E3)).contentType(APPLICATION_JSON)
+                        .content("{\"entidadDestinatariaCodigo\":\"FISCALIA\",\"fechaRemision\":\"%s\",\"justificacion\":\"No es de la UAD.\",\"version\":%d}"
+                                .formatted(java.time.LocalDate.now(java.time.ZoneId.of("America/Bogota")), v)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.caso.remision.entidadDestinatariaNombre").value("Fiscalía General de la Nación"))
+                .andExpect(jsonPath("$.caso.remision.justificacion").value("No es de la UAD."));
+        assertFalse(casosConFiltro(COORD, null).contains(caso));
+        assertTrue(casosConFiltro(COORD, "FINALIZADA").contains(caso));
+        assertTrue(casosConFiltro(ADMIN, "TODAS").contains(caso));
+        // Los equipos no ven finalizados aunque pidan el filtro.
+        assertFalse(casosConFiltro(E3, "FINALIZADA").contains(caso));
+        mockMvc.perform(get(base).header("Authorization", bearer(COORD)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.estadoGestion").value("FINALIZADA"));
+        mockMvc.perform(get("/uad/casos").param("estadoGestion", "OTRO").header("Authorization", bearer(COORD)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("VALIDACION"));
+    }
+
+    private List<String> casosConFiltro(final String email, final String estadoGestion) throws Exception {
+        var peticion = get("/uad/casos").param("size", "50").header("Authorization", bearer(email));
+        if (estadoGestion != null) peticion = peticion.param("estadoGestion", estadoGestion);
+        final String cuerpo = mockMvc.perform(peticion).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        final List<String> lista = new java.util.ArrayList<>();
+        objectMapper.readTree(cuerpo).get("content").forEach(n -> lista.add(n.get("casoUadId").asText()));
+        return lista;
+    }
+
+    /** B8 / diagnóstico 3.3: la UAD solicita información, el reportante responde en «Mis reportes» y la UAD ve la respuesta. */
+    @Test
+    void solicitarResponderEnMisReportesYLaUadVeLaRespuesta() throws Exception {
+        final String consecutivo = radicarNdiDocente(bearer(USUARIO));
+        final UUID id = noticias.findAll().stream().filter(n -> n.getConsecutivo().equals(consecutivo)).findFirst().orElseThrow().getId();
+        final JsonNode detalle = objectMapper.readTree(mockMvc.perform(get("/uad/noticias/" + id).header("Authorization", bearer(E3)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accionesDisponibles", org.hamcrest.Matchers.hasItem("SOLICITAR_INFORMACION")))
+                .andExpect(jsonPath("$.reportante.nombreCompleto").value("Usuario"))
+                .andExpect(jsonPath("$.reportante.primerNombre").doesNotExist())
+                .andReturn().getResponse().getContentAsString());
+        final String fechaLimite = java.time.LocalDate.now(java.time.ZoneId.of("America/Bogota")).plusDays(5).toString();
+        mockMvc.perform(post("/uad/noticias/" + id + "/decisiones").header("Authorization", bearer(E3)).contentType(APPLICATION_JSON)
+                        .content("""
+                                {"tipo":"SOLICITAR_INFORMACION","version":%d,"solicitudInformacion":{"tipoSolicitudCodigo":"ACLARACION_HECHOS",
+                                 "informacionRequerida":"Indique la fecha aproximada de los hechos.","fechaLimite":"%s"}}"""
+                                .formatted(detalle.get("version").asLong(), fechaLimite)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.noticia.estado").value("PENDIENTE_SUBSANACION"))
+                .andExpect(jsonPath("$.noticia.decision.tipo").value("SOLICITAR_INFORMACION"));
+
+        // El reportante ve su reporte con la solicitud pendiente y responde.
+        final JsonNode lista = objectMapper.readTree(mockMvc.perform(get("/mis-reportes").header("Authorization", bearer(USUARIO)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        String codigo = null;
+        for (JsonNode n : lista.get("content")) {
+            if (consecutivo.equals(n.get("consecutivo").asText())) codigo = n.get("codigo").asText();
+        }
+        assertTrue(codigo != null, "El reporte debe aparecer en «Mis reportes»");
+        final JsonNode mio = objectMapper.readTree(mockMvc.perform(get("/mis-reportes/" + codigo).header("Authorization", bearer(USUARIO)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.solicitudPendiente").value(true))
+                .andReturn().getResponse().getContentAsString());
+        final String solicitudId = mio.get("solicitudInformacion").get("solicitudId").asText();
+        // solicitudId mal formado: 400 VALIDACION (T4), no 500.
+        mockMvc.perform(multipart("/reportes/" + codigo + "/solicitudes-informacion/no-es-uuid/respuesta").param("respuesta", "x")
+                        .header("Authorization", bearer(USUARIO)))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.codigo").value("VALIDACION"));
+        mockMvc.perform(multipart("/reportes/" + codigo + "/solicitudes-informacion/" + solicitudId + "/respuesta")
+                        .param("respuesta", "Ocurrió el 3 de noviembre en la tarde.")
+                        .header("Authorization", bearer(USUARIO)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.solicitudPendiente").value(false));
+
+        // La UAD ve la respuesta y el estado SUBSANACION_RECIBIDA.
+        mockMvc.perform(get("/uad/noticias/" + id).header("Authorization", bearer(E3)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("SUBSANACION_RECIBIDA"))
+                .andExpect(jsonPath("$.solicitudInformacion.respondida").value(true))
+                .andExpect(jsonPath("$.solicitudInformacion.respuesta").value("Ocurrió el 3 de noviembre en la tarde."));
+        mockMvc.perform(get("/uad/noticias/" + id + "/historial").header("Authorization", bearer(E3)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].tipo", org.hamcrest.Matchers.hasItems("SOLICITUD_INFORMACION", "SUBSANACION_RECIBIDA")));
+    }
+
+    @Test
+    void reporteSinCuentaNoPermiteSolicitarInformacion() throws Exception {
+        final String consecutivo = radicarNdiDocente();
+        final UUID id = noticias.findAll().stream().filter(n -> n.getConsecutivo().equals(consecutivo)).findFirst().orElseThrow().getId();
+        mockMvc.perform(get("/uad/noticias/" + id).header("Authorization", bearer(E3)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accionesDisponibles", org.hamcrest.Matchers.not(org.hamcrest.Matchers.hasItem("SOLICITAR_INFORMACION"))))
+                .andExpect(jsonPath("$.motivosNoDisponible.SOLICITAR_INFORMACION").exists());
+    }
+
+    @Test
+    void ndaLimitaEnviosPorOrigenEIgnoraTokenInvalido() throws Exception {
+        final String cuerpo = "{\"descripcionHechos\":\"Relato ficticio de prueba con detalle suficiente.\"}";
+        // Token vencido o inválido en ruta pública: se ignora (T3).
+        mockMvc.perform(post("/uad/noticias-anonimas").contentType(APPLICATION_JSON).header("X-Forwarded-For", "192.0.2.10")
+                        .header("Authorization", "Bearer token.invalido.x").content(cuerpo))
+                .andExpect(status().isCreated());
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/uad/noticias-anonimas").contentType(APPLICATION_JSON).header("X-Forwarded-For", "192.0.2.10").content(cuerpo))
+                    .andExpect(status().isCreated());
+        }
+        mockMvc.perform(post("/uad/noticias-anonimas").contentType(APPLICATION_JSON).header("X-Forwarded-For", "192.0.2.10").content(cuerpo))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().exists("Retry-After"))
+                .andExpect(jsonPath("$.codigo").value("DEMASIADOS_ENVIOS"));
+        // Otro origen no se ve afectado.
+        mockMvc.perform(post("/uad/noticias-anonimas").contentType(APPLICATION_JSON).header("X-Forwarded-For", "192.0.2.11").content(cuerpo))
+                .andExpect(status().isCreated());
+        // Un token inválido en una ruta privada sigue dando 401.
+        mockMvc.perform(get("/uad/contexto").header("Authorization", "Bearer token.invalido.x")).andExpect(status().isUnauthorized());
     }
 }

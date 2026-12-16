@@ -8,6 +8,7 @@ import co.edu.udea.casilda.model.enums.uad.EquipoUad;
 import co.edu.udea.casilda.model.enums.uad.EstadoGestionUad;
 import co.edu.udea.casilda.model.enums.uad.EstadoNoticia;
 import co.edu.udea.casilda.model.enums.uad.FaseUad;
+import co.edu.udea.casilda.model.enums.uad.TipoDecision;
 import co.edu.udea.casilda.model.enums.uad.TipoEventoUad;
 import co.edu.udea.casilda.model.enums.uad.TipoNoticia;
 import co.edu.udea.casilda.model.enums.uad.TipoOrigenNoticia;
@@ -56,8 +57,13 @@ public final class UadResponses {
     ) {
     }
 
+    /**
+     * {@code nombreCompleto} es el único dato de nombre que tiene el origen. Los campos separados se conservan
+     * en la forma del contrato y van en {@code null} (entrega 4).
+     */
     public record Reportante(
             String tipoSolicitud,
+            String nombreCompleto,
             String primerNombre,
             String segundoNombre,
             String primerApellido,
@@ -113,7 +119,52 @@ public final class UadResponses {
             SolicitudInformacionVigente solicitudInformacion,
             RevisionConcurrente revisionConcurrente,
             List<AccionNoticia> accionesDisponibles,
-            Map<AccionNoticia, String> motivosNoDisponible
+            Map<AccionNoticia, String> motivosNoDisponible,
+            DecisionRegistrada decision
+    ) {
+    }
+
+    /**
+     * Última decisión de la evaluación preliminar, con sus datos estructurados (P3). Los campos que no aplican al
+     * {@code tipo} van en {@code null}. Nula si no hay decisión o si se registró antes de la entrega 4.
+     */
+    public record DecisionRegistrada(
+            TipoDecision tipo,
+            Instant fecha,
+            String profesional,
+            EquipoUad equipo,
+            String observaciones,
+            String causalCodigo,
+            String causalNombre,
+            String entidadDestinatariaCodigo,
+            String entidadDestinatariaNombre,
+            LocalDate fechaRemision,
+            String justificacion
+    ) {
+    }
+
+    /** Remisión por competencia del caso UAD (P3). */
+    public record RemisionCaso(
+            Instant fecha,
+            String profesional,
+            EquipoUad equipo,
+            String entidadDestinatariaCodigo,
+            String entidadDestinatariaNombre,
+            LocalDate fechaRemision,
+            String justificacion
+    ) {
+    }
+
+    /** Remisión del caso a otro actor de la Ruta Violeta (P5). {@code estadoRecepcion}: hoy siempre PENDIENTE_RECEPCION. */
+    public record RemisionRuta(
+            String remisionRutaId,
+            ActorRuta actorDestino,
+            String motivo,
+            Instant fecha,
+            String profesional,
+            EquipoUad equipo,
+            FaseUad fase,
+            String estadoRecepcion
     ) {
     }
 
@@ -174,7 +225,9 @@ public final class UadResponses {
             String motivoFinGestion,
             Instant fechaUltimoTraslado,
             EquipoUad equipoInstructor,
-            EquipoUad equipoDecisor
+            EquipoUad equipoDecisor,
+            RemisionCaso remision,
+            List<RemisionRuta> remisionesRuta
     ) {
     }
 

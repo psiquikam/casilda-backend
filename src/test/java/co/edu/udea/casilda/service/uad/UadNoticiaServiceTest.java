@@ -60,6 +60,13 @@ class UadNoticiaServiceTest {
     private static final UadUsuarioActual.Actor EQUIPO_3 = new UadUsuarioActual.Actor("e3@udea.edu.co", "Profesional E3", List.of(EquipoUad.EQUIPO_3), false);
     private static final UadUsuarioActual.Actor EQUIPO_4 = new UadUsuarioActual.Actor("e4@udea.edu.co", "Profesional E4", List.of(EquipoUad.EQUIPO_4), false);
 
+    /** El usuario simulado actúa como {@code actor} en lectura y escritura. */
+    private void actua(final UadUsuarioActual.Actor actor) {
+        when(usuario.actual()).thenReturn(actor);
+        when(usuario.paraLectura()).thenReturn(actor);
+        when(usuario.conEquipo()).thenReturn(actor);
+    }
+
     @BeforeEach
     void setUp() {
         noticias = mock(UadNoticiaRepository.class);
@@ -113,21 +120,21 @@ class UadNoticiaServiceTest {
 
     @Test
     void sinEquipoUadResponde403() {
-        when(usuario.conEquipo()).thenThrow(new UadException(HttpStatus.FORBIDDEN, "SIN_EQUIPO_UAD", "x"));
+        when(usuario.paraLectura()).thenThrow(new UadException(HttpStatus.FORBIDDEN, "SIN_EQUIPO_UAD", "x"));
         final UadException e = assertThrows(UadException.class, () -> service.obtener(UUID.randomUUID()));
         assertEquals("SIN_EQUIPO_UAD", e.getCodigo());
     }
 
     @Test
     void noticiaDeOtroEquipoResponde404() {
-        when(usuario.conEquipo()).thenReturn(EQUIPO_4);
+        actua(EQUIPO_4);
         final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_VINCULADO, TipoReportanteEnum.AFECTADA);
         assertEquals(HttpStatus.NOT_FOUND, assertThrows(UadException.class, () -> service.obtener(n.getId())).getStatus());
     }
 
     @Test
     void abrirLaEvaluacionNoCreaCasoIdNiCambiaEstado() {
-        when(usuario.conEquipo()).thenReturn(EQUIPO_3);
+        actua(EQUIPO_3);
         final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_VINCULADO, TipoReportanteEnum.AFECTADA);
         final UadResponses.NoticiaDetalle d = service.obtener(n.getId());
         assertNull(d.casoId());
@@ -138,7 +145,7 @@ class UadNoticiaServiceTest {
 
     @Test
     void continuarConCasoNuevoGeneraIdEnElServidorSinExpediente() {
-        when(usuario.conEquipo()).thenReturn(EQUIPO_3);
+        actua(EQUIPO_3);
         final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_VINCULADO, TipoReportanteEnum.AFECTADA);
         final UadResponses.DecisionEvaluacion r = service.decidir(n.getId(), continuar(2L, ModoCaso.CREAR_NUEVO, null));
         assertEquals(EstadoNoticia.PROCEDE_TRAMITE, r.noticia().estado());
@@ -152,14 +159,14 @@ class UadNoticiaServiceTest {
 
     @Test
     void versionViejaResponde409() {
-        when(usuario.conEquipo()).thenReturn(EQUIPO_3);
+        actua(EQUIPO_3);
         final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_VINCULADO, TipoReportanteEnum.AFECTADA);
         assertEquals("CONFLICTO_VERSION", assertThrows(UadException.class, () -> service.decidir(n.getId(), continuar(1L, ModoCaso.CREAR_NUEVO, null))).getCodigo());
     }
 
     @Test
     void noticiaConDecisionNoAdmiteOtra() {
-        when(usuario.conEquipo()).thenReturn(EQUIPO_3);
+        actua(EQUIPO_3);
         final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_VINCULADO, TipoReportanteEnum.AFECTADA);
         n.setEstado(EstadoNoticia.INHIBITORIA);
         assertEquals("NOTICIA_YA_DECIDIDA", assertThrows(UadException.class, () -> service.decidir(n.getId(), continuar(2L, ModoCaso.CREAR_NUEVO, null))).getCodigo());
@@ -167,7 +174,7 @@ class UadNoticiaServiceTest {
 
     @Test
     void vincularSoloACasoDeLaConsultaYConservaConsecutivo() {
-        when(usuario.conEquipo()).thenReturn(EQUIPO_3);
+        actua(EQUIPO_3);
         final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_VINCULADO, TipoReportanteEnum.AFECTADA);
         when(casosAtencion.findByCitaSolicitudAtencionSolicitanteNumeroDocumento("0000000141")).thenReturn(List.of());
         final UadException e = assertThrows(UadException.class, () -> service.decidir(n.getId(), continuar(2L, ModoCaso.VINCULAR_EXISTENTE, "CAS-AJENO")));
@@ -176,7 +183,7 @@ class UadNoticiaServiceTest {
 
     @Test
     void sinVinculacionDeterminadaNoSePuedeContinuar() {
-        when(usuario.conEquipo()).thenReturn(EQUIPO_4);
+        actua(EQUIPO_4);
         final UadNoticia n = ndi(VinculacionInvestigado.NO_SE, TipoReportanteEnum.AFECTADA);
         final UadResponses.NoticiaDetalle d = service.obtener(n.getId());
         assertFalse(d.accionesDisponibles().contains(AccionNoticia.CONTINUAR_TRAMITE));
@@ -185,7 +192,7 @@ class UadNoticiaServiceTest {
 
     @Test
     void clasificarAlOtroEquipoQuitaLaVisibilidad() {
-        when(usuario.conEquipo()).thenReturn(EQUIPO_3);
+        actua(EQUIPO_3);
         final UadNoticia n = ndi(VinculacionInvestigado.NO_SE, TipoReportanteEnum.AFECTADA);
         final UadResponses.Clasificacion r = service.clasificar(n.getId(), new ClasificacionUadRequest(VinculacionInvestigado.ESTUDIANTE_PREGRADO, 2L));
         assertFalse(r.visibleParaUsuario());
@@ -194,14 +201,14 @@ class UadNoticiaServiceTest {
 
     @Test
     void enSolicitudIndirectaNoHayPersonaParaConsultarCasos() {
-        when(usuario.conEquipo()).thenReturn(EQUIPO_3);
+        actua(EQUIPO_3);
         final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_VINCULADO, TipoReportanteEnum.TERCERO);
         assertEquals("NOTICIA_NO_EVALUABLE", assertThrows(UadException.class, () -> service.casosAsociados(n.getId())).getCodigo());
     }
 
     @Test
     void ndaNoExponeReportanteNiContacto() {
-        when(usuario.conEquipo()).thenReturn(EQUIPO_4);
+        actua(EQUIPO_4);
         final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_CATEDRA, TipoReportanteEnum.AFECTADA);
         n.setTipo(TipoNoticia.NDA);
         n.setReporteCaso(null);
@@ -213,8 +220,9 @@ class UadNoticiaServiceTest {
 
     @Test
     void solicitudDeInformacionNoCreaCasoId() {
-        when(usuario.conEquipo()).thenReturn(EQUIPO_3);
+        actua(EQUIPO_3);
         final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_VINCULADO, TipoReportanteEnum.AFECTADA);
+        conCuenta(n);
         final DecisionEvaluacionRequest c = new DecisionEvaluacionRequest(TipoDecision.SOLICITAR_INFORMACION, 2L, null, null,
                 new DecisionEvaluacionRequest.SolicitudInformacion("ACLARACION_HECHOS", "Precise las fechas de los hechos.", LocalDate.now().plusDays(10)),
                 null, null);
@@ -222,5 +230,121 @@ class UadNoticiaServiceTest {
         assertEquals(EstadoNoticia.PENDIENTE_SUBSANACION, r.noticia().estado());
         assertNull(r.noticia().casoId());
         assertNull(r.casoUad());
+    }
+
+    // ------------------------------------------------------------------ entrega 4
+
+    private static final UadUsuarioActual.Actor ADMIN = new UadUsuarioActual.Actor(
+            "admin@udea.edu.co", "Admin", List.of(EquipoUad.EQUIPO_3, EquipoUad.EQUIPO_4), false, true);
+    private static final UadUsuarioActual.Actor COORD = new UadUsuarioActual.Actor("coord@udea.edu.co", "Coordinación", List.of(), true, false);
+
+    private static void conCuenta(final UadNoticia n) {
+        final co.edu.udea.casilda.model.entity.Usuario u = new co.edu.udea.casilda.model.entity.Usuario();
+        u.setNombre("Ana María Pérez Gómez");
+        u.setEmail("ana@udea.edu.co");
+        n.getReporteCaso().setUsuario(u);
+    }
+
+    @Test
+    void contextoDeAdminYDeCoordinacion() {
+        actua(ADMIN);
+        final UadResponses.ContextoUsuario admin = service.contexto();
+        assertEquals(List.of(EquipoUad.EQUIPO_3, EquipoUad.EQUIPO_4), admin.equipos());
+        assertFalse(admin.coordinacion());
+        assertEquals(List.of(co.edu.udea.casilda.model.enums.uad.CapacidadUad.VER_NDI, co.edu.udea.casilda.model.enums.uad.CapacidadUad.VER_NDA,
+                co.edu.udea.casilda.model.enums.uad.CapacidadUad.EVALUAR_NOTICIA, co.edu.udea.casilda.model.enums.uad.CapacidadUad.VER_CASOS,
+                co.edu.udea.casilda.model.enums.uad.CapacidadUad.GESTIONAR_CASO), admin.capacidades());
+        actua(COORD);
+        final UadResponses.ContextoUsuario coord = service.contexto();
+        assertTrue(coord.equipos().isEmpty());
+        assertTrue(coord.coordinacion());
+        assertEquals(List.of(co.edu.udea.casilda.model.enums.uad.CapacidadUad.VER_NDI, co.edu.udea.casilda.model.enums.uad.CapacidadUad.VER_NDA,
+                co.edu.udea.casilda.model.enums.uad.CapacidadUad.VER_CASOS, co.edu.udea.casilda.model.enums.uad.CapacidadUad.LECTURA_GLOBAL),
+                coord.capacidades());
+    }
+
+    @Test
+    void coordinacionLeeCualquierNoticiaPeroSoloConAccionesDeLectura() {
+        actua(COORD);
+        final UadNoticia n = ndi(VinculacionInvestigado.ESTUDIANTE_PREGRADO, TipoReportanteEnum.AFECTADA);
+        final UadResponses.NoticiaDetalle d = service.obtener(n.getId());
+        assertTrue(d.accionesDisponibles().stream().allMatch(a -> a == AccionNoticia.DESCARGAR_EVIDENCIAS || a == AccionNoticia.CONSULTAR_CASOS_ASOCIADOS));
+        assertTrue(d.accionesDisponibles().contains(AccionNoticia.CONSULTAR_CASOS_ASOCIADOS));
+        assertEquals(UadUsuarioActual.SOLO_CONSULTA, d.motivosNoDisponible().get(AccionNoticia.CONTINUAR_TRAMITE));
+        assertEquals(UadUsuarioActual.SOLO_CONSULTA, d.motivosNoDisponible().get(AccionNoticia.INHIBITORIO));
+    }
+
+    @Test
+    void adminDecideComoEquipoInstructorYQuedaLaDecisionEstructurada() {
+        actua(ADMIN);
+        final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_VINCULADO, TipoReportanteEnum.AFECTADA);
+        final DecisionEvaluacionRequest c = new DecisionEvaluacionRequest(TipoDecision.INHIBITORIO, 2L, "Obs.", null, null,
+                new DecisionEvaluacionRequest.Inhibitorio("DUPLICIDAD", "  Ya hay actuación en curso.  "), null);
+        final UadResponses.DecisionRegistrada d = service.decidir(n.getId(), c).noticia().decision();
+        assertEquals(TipoDecision.INHIBITORIO, d.tipo());
+        assertEquals(EquipoUad.EQUIPO_3, d.equipo());
+        assertEquals("Admin", d.profesional());
+        assertEquals("Obs.", d.observaciones());
+        assertEquals("DUPLICIDAD", d.causalCodigo());
+        assertEquals("DUPLICIDAD", d.causalNombre());
+        assertEquals("Ya hay actuación en curso.", d.justificacion());
+        assertNull(d.entidadDestinatariaCodigo());
+        assertNull(d.fechaRemision());
+        assertNotNull(d.fecha());
+    }
+
+    @Test
+    void remisionPorCompetenciaEnLaEvaluacionGuardaEntidadYFecha() {
+        actua(EQUIPO_3);
+        final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_VINCULADO, TipoReportanteEnum.AFECTADA);
+        final LocalDate fecha = LocalDate.now(UadNoticiaService.BOGOTA);
+        final DecisionEvaluacionRequest c = new DecisionEvaluacionRequest(TipoDecision.REMISION_COMPETENCIA, 2L, null, null, null, null,
+                new DecisionEvaluacionRequest.RemisionCompetencia("EVALUACION_PRELIMINAR", "FISCALIA", fecha, null));
+        final UadResponses.DecisionRegistrada d = service.decidir(n.getId(), c).noticia().decision();
+        assertEquals(TipoDecision.REMISION_COMPETENCIA, d.tipo());
+        assertEquals("FISCALIA", d.entidadDestinatariaCodigo());
+        assertEquals("FISCALIA", d.entidadDestinatariaNombre());
+        assertEquals(fecha, d.fechaRemision());
+        assertNull(d.justificacion());
+        assertNull(d.causalCodigo());
+        assertEquals(EquipoUad.EQUIPO_3, d.equipo());
+    }
+
+    @Test
+    void sinDecisionLaNoticiaNoTraeDecision() {
+        actua(EQUIPO_3);
+        final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_VINCULADO, TipoReportanteEnum.AFECTADA);
+        assertNull(service.obtener(n.getId()).decision());
+    }
+
+    @Test
+    void sinCuentaNoSePuedeSolicitarInformacion() {
+        actua(EQUIPO_3);
+        final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_VINCULADO, TipoReportanteEnum.AFECTADA);
+        final UadResponses.NoticiaDetalle d = service.obtener(n.getId());
+        assertFalse(d.accionesDisponibles().contains(AccionNoticia.SOLICITAR_INFORMACION));
+        assertEquals(UadNoticiaService.SIN_CUENTA, d.motivosNoDisponible().get(AccionNoticia.SOLICITAR_INFORMACION));
+        final DecisionEvaluacionRequest c = new DecisionEvaluacionRequest(TipoDecision.SOLICITAR_INFORMACION, 2L, null, null,
+                new DecisionEvaluacionRequest.SolicitudInformacion("ACLARACION_HECHOS", "Precise las fechas de los hechos.", LocalDate.now().plusDays(10)),
+                null, null);
+        final UadException e = assertThrows(UadException.class, () -> service.decidir(n.getId(), c));
+        assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
+        assertEquals("VALIDACION", e.getCodigo());
+
+        conCuenta(n);
+        assertTrue(service.obtener(n.getId()).accionesDisponibles().contains(AccionNoticia.SOLICITAR_INFORMACION));
+    }
+
+    @Test
+    void reportanteLlevaNombreCompletoYCamposSeparadosNulos() {
+        actua(EQUIPO_3);
+        final UadNoticia n = ndi(VinculacionInvestigado.DOCENTE_VINCULADO, TipoReportanteEnum.AFECTADA);
+        conCuenta(n);
+        final UadResponses.Reportante r = service.obtener(n.getId()).reportante();
+        assertEquals("Ana María Pérez Gómez", r.nombreCompleto());
+        assertNull(r.primerNombre());
+        assertNull(r.segundoNombre());
+        assertNull(r.primerApellido());
+        assertNull(r.segundoApellido());
     }
 }

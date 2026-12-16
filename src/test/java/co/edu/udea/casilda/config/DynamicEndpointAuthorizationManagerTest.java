@@ -81,4 +81,27 @@ class DynamicEndpointAuthorizationManagerTest {
         when(endpoints.findByActivoTrue()).thenReturn(List.of());
         assertFalse(manager.check(() -> profesional, contexto).isGranted());
     }
+
+    @Test
+    void esRutaPublicaSoloConRutaActivaMarcadaPublica() {
+        EndpointRepository endpoints = mock(EndpointRepository.class);
+        Endpoint publica = new Endpoint();
+        publica.setId(1L);
+        publica.setPath("/uad/noticias-anonimas");
+        publica.setHttpMethod("POST");
+        publica.setPublico(true);
+        Endpoint privada = new Endpoint();
+        privada.setId(2L);
+        privada.setPath("/uad/noticias/*");
+        privada.setHttpMethod("GET");
+        privada.setPublico(false);
+        when(endpoints.findByActivoTrue()).thenReturn(List.of(publica, privada));
+        var manager = new DynamicEndpointAuthorizationManager(endpoints, mock(EndpointRoleRepository.class));
+
+        MockHttpServletRequest nda = new MockHttpServletRequest("POST", "/api/v1/uad/noticias-anonimas");
+        nda.setContextPath("/api/v1");
+        assertTrue(manager.esRutaPublica(nda));
+        assertFalse(manager.esRutaPublica(new MockHttpServletRequest("GET", "/uad/noticias-anonimas")));
+        assertFalse(manager.esRutaPublica(new MockHttpServletRequest("GET", "/uad/noticias/abc")));
+    }
 }

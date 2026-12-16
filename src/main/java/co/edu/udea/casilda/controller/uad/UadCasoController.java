@@ -3,9 +3,11 @@ package co.edu.udea.casilda.controller.uad;
 import co.edu.udea.casilda.dto.request.uad.ExpedienteRequest;
 import co.edu.udea.casilda.dto.request.uad.RegistrarActuacionesRequest;
 import co.edu.udea.casilda.dto.request.uad.RemisionCompetenciaCasoRequest;
+import co.edu.udea.casilda.dto.request.uad.RemisionRutaRequest;
 import co.edu.udea.casilda.dto.request.uad.TrasladoRequest;
 import co.edu.udea.casilda.dto.response.uad.UadResponses;
 import co.edu.udea.casilda.model.enums.uad.FaseUad;
+import co.edu.udea.casilda.model.enums.uad.FiltroEstadoGestion;
 import co.edu.udea.casilda.service.uad.UadCasoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -45,14 +47,16 @@ public class UadCasoController {
     private final UadCasoService service;
 
     @GetMapping
-    @Operation(operationId = "listarCasosUad", summary = "Casos activos del equipo del usuario en su fase actual")
+    @Operation(operationId = "listarCasosUad",
+            summary = "Casos activos del equipo del usuario en su fase actual. ADMIN y coordinación: todos, filtrados por estadoGestion")
     public ResponseEntity<Page<UadResponses.CasoUadResumen>> listar(
             @RequestParam(required = false) FaseUad fase,
+            @RequestParam(required = false) FiltroEstadoGestion estadoGestion,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
         final PageRequest pagina = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), TAMANO_MAXIMO),
                 Sort.by(Sort.Direction.DESC, "fechaAdmision"));
-        return ResponseEntity.ok().cacheControl(SIN_CACHE).body(service.listar(fase, pagina));
+        return ResponseEntity.ok().cacheControl(SIN_CACHE).body(service.listar(fase, estadoGestion, pagina));
     }
 
     @GetMapping("/{casoUadId}")
@@ -99,6 +103,13 @@ public class UadCasoController {
     public ResponseEntity<UadResponses.ResultadoAccionCaso> remision(
             @PathVariable String casoUadId, @Valid @RequestBody RemisionCompetenciaCasoRequest cuerpo) {
         return ResponseEntity.ok().cacheControl(SIN_CACHE).body(service.remitirPorCompetencia(uuid(casoUadId), cuerpo));
+    }
+
+    @PostMapping("/{casoUadId}/remisiones-ruta")
+    @Operation(operationId = "remitirCasoARuta", summary = "Remisión a otro actor de la Ruta Violeta: la gestión UAD sigue activa")
+    public ResponseEntity<UadResponses.ResultadoAccionCaso> remisionRuta(
+            @PathVariable String casoUadId, @Valid @RequestBody RemisionRutaRequest cuerpo) {
+        return ResponseEntity.ok().cacheControl(SIN_CACHE).body(service.remitirARuta(uuid(casoUadId), cuerpo));
     }
 
     @GetMapping("/{casoUadId}/evidencias")

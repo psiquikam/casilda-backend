@@ -20,4 +20,9 @@ public interface UadCasoRepository extends JpaRepository<UadCaso, UUID> {
 
     Page<UadCaso> findByEstadoGestionAndEquipoResponsableInAndFaseActual(
             EstadoGestionUad estado, Collection<EquipoUad> equipos, FaseUad fase, Pageable pageable);
+
+    /** Lectura global (ADMIN y coordinación): casos de ambos equipos por estado de la gestión. */
+    Page<UadCaso> findByEstadoGestionIn(Collection<EstadoGestionUad> estados, Pageable pageable);
+
+    Page<UadCaso> findByEstadoGestionInAndFaseActual(Collection<EstadoGestionUad> estados, FaseUad fase, Pageable pageable);
 }

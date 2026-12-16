@@ -20,6 +20,7 @@ import co.edu.udea.casilda.model.enums.uad.EstadoGestionUad;
 import co.edu.udea.casilda.model.enums.uad.EstadoNoticia;
 import co.edu.udea.casilda.model.enums.uad.FaseUad;
 import co.edu.udea.casilda.model.enums.uad.ModoCaso;
+import co.edu.udea.casilda.model.enums.uad.TipoDecision;
 import co.edu.udea.casilda.model.enums.uad.TipoEventoUad;
 import co.edu.udea.casilda.model.enums.uad.TipoNoticia;
 import co.edu.udea.casilda.model.enums.uad.VinculacionInvestigado;
@@ -90,10 +91,24 @@ public class UadNoticiaService {
     @Transactional(readOnly = true)
     public UadResponses.ContextoUsuario contexto() {
         final UadUsuarioActual.Actor actor = usuarioActual.actual();
-        final List<CapacidadUad> capacidades = actor.equipos().isEmpty()
-                ? List.of()
-                : List.of(CapacidadUad.VER_NDI, CapacidadUad.VER_NDA, CapacidadUad.EVALUAR_NOTICIA, CapacidadUad.VER_CASOS, CapacidadUad.GESTIONAR_CASO);
-        return new UadResponses.ContextoUsuario(actor.equipos(), actor.coordinacion(), capacidades);
+        return new UadResponses.ContextoUsuario(actor.equipos(), actor.coordinacion(), capacidades(actor));
+    }
+
+    /**
+     * Equipos (y ADMIN, que actúa como ambos): todas las de escritura. Coordinación sin equipo: solo lectura.
+     * {@code LECTURA_GLOBAL} solo la recibe la coordinación (contrato acordado del 2026-12-15), aunque ADMIN
+     * también lee todo en el servidor.
+     */
+    static List<CapacidadUad> capacidades(final UadUsuarioActual.Actor actor) {
+        final List<CapacidadUad> capacidades = new ArrayList<>();
+        if (actor.puedeEscribir()) {
+            capacidades.addAll(List.of(CapacidadUad.VER_NDI, CapacidadUad.VER_NDA, CapacidadUad.EVALUAR_NOTICIA, CapacidadUad.VER_CASOS,
+                    CapacidadUad.GESTIONAR_CASO));
+        } else if (actor.coordinacion()) {
+            capacidades.addAll(List.of(CapacidadUad.VER_NDI, CapacidadUad.VER_NDA, CapacidadUad.VER_CASOS));
+        }
+        if (actor.coordinacion()) capacidades.add(CapacidadUad.LECTURA_GLOBAL);
+        return List.copyOf(capacidades);
     }
 
     // ------------------------------------------------------------------ bandeja
@@ -102,19 +117,23 @@ public class UadNoticiaService {
     public Page<UadResponses.NoticiaResumen> listar(
             final TipoNoticia tipo, final EstadoNoticia estado, final LocalDate desde, final LocalDate hasta, final String consecutivo,
             final Pageable pageable) {
-        final UadUsuarioActual.Actor actor = usuarioActual.conEquipo();
+        final UadUsuarioActual.Actor actor = usuarioActual.paraLectura();
         if (tipo == null) throw UadException.validacion(Map.of("tipo", "Indique NDI o NDA."));
-        return noticiaRepository.findAll(filtro(actor.equipos(), tipo, estado, desde, hasta, consecutivo), pageable).map(mapper::resumen);
+        return noticiaRepository.findAll(filtro(actor.lecturaGlobal() ? null : actor.equipos(), tipo, estado, desde, hasta, consecutivo), pageable)
+                .map(mapper::resumen);
     }
 
-    /** La visibilidad por equipo se filtra en la consulta, no en memoria (UAD-NOT-05 a 09). */
+    /**
+     * La visibilidad por equipo se filtra en la consulta, no en memoria (UAD-NOT-05 a 09). {@code equipos} nulo:
+     * lectura global (ADMIN y coordinación), sin filtro de competencia.
+     */
     static Specification<UadNoticia> filtro(
             final List<EquipoUad> equipos, final TipoNoticia tipo, final EstadoNoticia estado, final LocalDate desde, final LocalDate hasta,
             final String consecutivo) {
         return (root, query, cb) -> {
             final List<Predicate> p = new ArrayList<>();
             p.add(cb.equal(root.get("tipo"), tipo));
-            if (tipo == TipoNoticia.NDI) {
+            if (tipo == TipoNoticia.NDI && equipos != null) {
                 final Expression<VinculacionInvestigado> efectiva =
                         cb.coalesce(root.get("vinculacionClasificada"), root.get("vinculacionDeclarada"));
                 p.add(cb.or(cb.isNull(efectiva), efectiva.in(UadCompetencia.vinculacionesVisibles(equipos))));
@@ -133,13 +152,13 @@ public class UadNoticiaService {
 
     @Transactional(readOnly = true)
     public UadResponses.NoticiaDetalle obtener(final UUID noticiaId) {
-        final UadUsuarioActual.Actor actor = usuarioActual.conEquipo();
-        return detalle(noticiaVisible(noticiaId, actor));
+        final UadUsuarioActual.Actor actor = usuarioActual.paraLectura();
+        return detalle(noticiaVisible(noticiaId, actor), actor);
     }
 
     @Transactional(readOnly = true)
     public List<UadResponses.EventoHistorial> historial(final UUID noticiaId) {
-        final UadUsuarioActual.Actor actor = usuarioActual.conEquipo();
+        final UadUsuarioActual.Actor actor = usuarioActual.paraLectura();
         final UadNoticia n = noticiaVisible(noticiaId, actor);
         return eventoRepository.findByNoticiaIdOrderByFechaAscIdAsc(n.getId()).stream().map(mapper::evento).toList();
     }
@@ -162,17 +181,18 @@ public class UadNoticiaService {
         noticiaRepository.saveAndFlush(n);
         evento(n, null, TipoEventoUad.CLASIFICACION_VINCULACION,
                 "Vinculación: " + (anterior == null ? "sin dato" : anterior) + " → " + cuerpo.vinculacionInvestigado() + ".", actor, null, null, null);
-        final boolean visible = UadCompetencia.esVisiblePara(actor.equipos(), n.getTipo(), n.vinculacionEfectiva());
-        return new UadResponses.Clasificacion(visible, visible ? detalle(n) : null);
+        final boolean visible = esVisible(n, actor);
+        return new UadResponses.Clasificacion(visible, visible ? detalle(n, actor) : null);
     }
 
     // ------------------------------------------------------------------ casos asociados (UAD-EVA-06 a 10)
 
     @Transactional
     public List<UadResponses.CasoAsociado> casosAsociados(final UUID noticiaId) {
-        final UadUsuarioActual.Actor actor = usuarioActual.conEquipo();
+        // Lectura: no vincula ni crea caso. La coordinación también puede consultar; queda auditado.
+        final UadUsuarioActual.Actor actor = usuarioActual.paraLectura();
         final UadNoticia n = noticiaVisible(noticiaId, actor);
-        if (!acciones(n).acciones().contains(AccionNoticia.CONSULTAR_CASOS_ASOCIADOS)) {
+        if (!acciones(n, actor).acciones().contains(AccionNoticia.CONSULTAR_CASOS_ASOCIADOS)) {
             throw new UadException(HttpStatus.CONFLICT, "NOTICIA_NO_EVALUABLE", "La consulta solo está disponible en evaluación preliminar.");
         }
         final List<UadResponses.CasoAsociado> casos = buscarCasosAsociados(n);
@@ -229,7 +249,7 @@ public class UadNoticiaService {
                 ? buscarCasosAsociados(n).stream().map(UadResponses.CasoAsociado::casoId).toList()
                 : List.of();
         final Map<String, String> errores = UadDecisionValidator.validar(cuerpo, new UadDecisionValidator.Contexto(
-                n.getTipo(), n.getCasoId(), casosAsociados, n.getReporteCaso() != null,
+                n.getTipo(), n.getCasoId(), casosAsociados, tieneUsuarioQueResponda(n),
                 UadCompetencia.esDeterminada(n.vinculacionEfectiva()), LocalDate.now(BOGOTA),
                 c -> catalogos.existe(CatalogoUad.TIPO_SOLICITUD_INFORMACION, c),
                 c -> catalogos.existe(CatalogoUad.CAUSAL_INHIBITORIO, c),
@@ -238,7 +258,7 @@ public class UadNoticiaService {
             final boolean incompatible = "Registre una sola decisión por vez.".equals(errores.get("tipo"));
             throw new UadException(HttpStatus.BAD_REQUEST, incompatible ? "DECISION_INCOMPATIBLE" : "VALIDACION", "Revise los datos marcados.", errores);
         }
-        if (!acciones(n).acciones().contains(AccionNoticia.valueOf(cuerpo.tipo().name()))) {
+        if (!acciones(n, actor).acciones().contains(AccionNoticia.valueOf(cuerpo.tipo().name()))) {
             throw new UadException(HttpStatus.FORBIDDEN, "SIN_PERMISO", "Esta decisión no está disponible para su equipo.");
         }
 
@@ -252,11 +272,33 @@ public class UadNoticiaService {
             // Solo se registra: Casilda no envía nada a la entidad (UAD-REM-04/05).
             case REMISION_COMPETENCIA -> n.setEstado(EstadoNoticia.REMITIDA_POR_COMPETENCIA);
         }
+        registrarDecision(n, cuerpo, actor);
         noticiaRepository.saveAndFlush(n);
         evento(n, null, TipoEventoUad.DECISION_REGISTRADA, descripcionDecision(cuerpo), actor, anterior.name(), n.getEstado().name(),
                 vacioANulo(cuerpo.observaciones()));
         return new UadResponses.DecisionEvaluacion(
-                detalle(n), caso == null ? null : mapper.caso(caso, List.of(n.getConsecutivo())), List.copyOf(notificaciones));
+                detalle(n, actor), caso == null ? null : mapper.caso(caso, List.of(n.getConsecutivo())), List.copyOf(notificaciones));
+    }
+
+    /** Datos estructurados de la decisión (P3). Se reemplazan todos: los que no aplican al tipo quedan en nulo. */
+    private void registrarDecision(final UadNoticia n, final DecisionEvaluacionRequest c, final UadUsuarioActual.Actor actor) {
+        n.setDecisionTipo(c.tipo());
+        n.setDecisionFecha(Instant.now());
+        n.setDecisionProfesional(actor.nombre());
+        n.setDecisionEquipo(equipoEvento(n, actor));
+        n.setDecisionObservaciones(vacioANulo(c.observaciones()));
+        n.setDecisionCausalCodigo(null);
+        n.setDecisionEntidadCodigo(null);
+        n.setDecisionFechaRemision(null);
+        n.setDecisionJustificacion(null);
+        if (c.tipo() == TipoDecision.INHIBITORIO) {
+            n.setDecisionCausalCodigo(c.inhibitorio().causalCodigo());
+            n.setDecisionJustificacion(vacioANulo(c.inhibitorio().justificacion()));
+        } else if (c.tipo() == TipoDecision.REMISION_COMPETENCIA) {
+            n.setDecisionEntidadCodigo(c.remisionCompetencia().entidadDestinatariaCodigo());
+            n.setDecisionFechaRemision(c.remisionCompetencia().fechaRemision());
+            n.setDecisionJustificacion(vacioANulo(c.remisionCompetencia().justificacion()));
+        }
     }
 
     private UadCaso continuar(
@@ -325,16 +367,18 @@ public class UadNoticiaService {
     public record Descarga(Resource recurso, String nombre, String tipo) {
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Descarga descargarEvidencia(final Long evidenciaId) {
-        final UadUsuarioActual.Actor actor = usuarioActual.conEquipo();
+        final UadUsuarioActual.Actor actor = usuarioActual.paraLectura();
         final EvidenciaReporte e = evidenciaRepository.findById(evidenciaId).orElseThrow(UadException::noEncontrado);
         final UadNoticia n = noticiaRepository.findByReporteCasoId(e.getReporteCaso().getId()).orElseThrow(UadException::noEncontrado);
         // Visible si la noticia lo es o si su caso está en la bandeja del usuario: tras el traslado, el equipo
         // decisor ya no ve la noticia (solo el instructor), pero las pruebas siguen con el caso (UAD-PRU-04).
         final boolean porCaso = n.getCasoUad() != null && UadCasoService.esVisible(n.getCasoUad(), actor);
-        if (!porCaso && !UadCompetencia.esVisiblePara(actor.equipos(), n.getTipo(), n.vinculacionEfectiva())) throw UadException.noEncontrado();
-        // Trazabilidad de la descarga (UAD-SEG-08) en el log del servidor, no en el historial visible.
+        if (!porCaso && !esVisible(n, actor)) throw UadException.noEncontrado();
+        // Trazabilidad de la descarga (UAD-SEG-08): evento en el historial de la noticia y, si lo hay, del caso.
+        evento(n, n.getCasoUad(), TipoEventoUad.EVIDENCIA_DESCARGADA, "Descarga de la evidencia «" + e.getNombreOriginal() + "».",
+                actor, null, null, null);
         log.info("UAD: descarga de evidencia {} de la noticia {} por {}", evidenciaId, n.getConsecutivo(), actor.email());
         return new Descarga(storage.cargar(e.getNombreAlmacenado()), e.getNombreOriginal(), e.getTipoContenido());
     }
@@ -342,6 +386,20 @@ public class UadNoticiaService {
     // ------------------------------------------------------------------ apoyo
 
     record Acciones(List<AccionNoticia> acciones, Map<AccionNoticia, String> motivos) {
+    }
+
+    /** Lo único que puede hacer quien solo consulta (coordinación): leer evidencias y consultar casos asociados. */
+    private static final Set<AccionNoticia> DE_LECTURA = EnumSet.of(AccionNoticia.DESCARGAR_EVIDENCIAS, AccionNoticia.CONSULTAR_CASOS_ASOCIADOS);
+
+    /** Acciones para el usuario: las de la noticia; si solo consulta, únicamente las de lectura. */
+    Acciones acciones(final UadNoticia n, final UadUsuarioActual.Actor actor) {
+        final Acciones base = acciones(n);
+        if (actor.puedeEscribir()) return base;
+        final List<AccionNoticia> acciones = base.acciones().stream().filter(DE_LECTURA::contains).toList();
+        final Map<AccionNoticia, String> motivos = new EnumMap<>(AccionNoticia.class);
+        motivos.putAll(base.motivos());
+        base.acciones().stream().filter(a -> !DE_LECTURA.contains(a)).forEach(a -> motivos.put(a, UadUsuarioActual.SOLO_CONSULTA));
+        return new Acciones(acciones, motivos);
     }
 
     /** Acciones habilitadas por estado, tipo y vinculación. La UI solo las muestra; aquí se exigen. */
@@ -366,6 +424,9 @@ public class UadNoticiaService {
         else motivos.put(AccionNoticia.CONTINUAR_TRAMITE, "Primero clasifique la vinculación de la persona presuntamente responsable.");
         if (n.getTipo() == TipoNoticia.NDA || n.getReporteCaso() == null) {
             motivos.put(AccionNoticia.SOLICITAR_INFORMACION, "Solo se puede pedir información a un reportante identificado.");
+        } else if (!tieneUsuarioQueResponda(n)) {
+            // T5: sin cuenta, nadie podría responder la solicitud en «Mis reportes disciplinarios».
+            motivos.put(AccionNoticia.SOLICITAR_INFORMACION, SIN_CUENTA);
         } else if (n.getEstado() == EstadoNoticia.PENDIENTE_SUBSANACION) {
             motivos.put(AccionNoticia.SOLICITAR_INFORMACION, "Ya hay una solicitud de información en curso.");
         } else {
@@ -374,17 +435,52 @@ public class UadNoticiaService {
         return new Acciones(acciones, motivos);
     }
 
-    private UadResponses.NoticiaDetalle detalle(final UadNoticia n) {
-        final Acciones a = acciones(n);
-        final UadSolicitudInformacion solicitud = solicitudRepository.findFirstByNoticiaIdOrderByFechaSolicitudDesc(n.getId()).orElse(null);
-        return mapper.detalle(n, solicitud, LocalDate.now(BOGOTA), a.acciones(), a.motivos());
+    static final String SIN_CUENTA = "El reporte se radicó sin cuenta: nadie podría responder la solicitud.";
+
+    /** T5: solo un reporte con usuario puede recibir y responder una solicitud de información. */
+    static boolean tieneUsuarioQueResponda(final UadNoticia n) {
+        return n.getTipo() == TipoNoticia.NDI && n.getReporteCaso() != null && n.getReporteCaso().getUsuario() != null;
     }
 
-    /** 404 si no existe o no es visible para el equipo: no se revela cuál de los dos. */
+    private UadResponses.NoticiaDetalle detalle(final UadNoticia n, final UadUsuarioActual.Actor actor) {
+        final Acciones a = acciones(n, actor);
+        final UadSolicitudInformacion solicitud = solicitudRepository.findFirstByNoticiaIdOrderByFechaSolicitudDesc(n.getId()).orElse(null);
+        return mapper.detalle(n, solicitud, LocalDate.now(BOGOTA), a.acciones(), a.motivos(), decision(n));
+    }
+
+    /** Decisión estructurada con los nombres de catálogo resueltos. Nula si no hay o es anterior a la entrega 4. */
+    UadResponses.DecisionRegistrada decision(final UadNoticia n) {
+        if (n.getDecisionTipo() == null) return null;
+        return new UadResponses.DecisionRegistrada(
+                n.getDecisionTipo(), n.getDecisionFecha(), n.getDecisionProfesional(), n.getDecisionEquipo(), n.getDecisionObservaciones(),
+                n.getDecisionCausalCodigo(),
+                n.getDecisionCausalCodigo() == null ? null : catalogos.nombreDe(CatalogoUad.CAUSAL_INHIBITORIO, n.getDecisionCausalCodigo()),
+                n.getDecisionEntidadCodigo(),
+                n.getDecisionEntidadCodigo() == null ? null : catalogos.nombreDe(CatalogoUad.ENTIDAD_REMISION, n.getDecisionEntidadCodigo()),
+                n.getDecisionFechaRemision(), n.getDecisionJustificacion());
+    }
+
+    /** Lectura global (ADMIN, coordinación) o competencia del equipo (UAD-NOT-05 a 09). */
+    static boolean esVisible(final UadNoticia n, final UadUsuarioActual.Actor actor) {
+        return actor.lecturaGlobal() || UadCompetencia.esVisiblePara(actor.equipos(), n.getTipo(), n.vinculacionEfectiva());
+    }
+
+    /** 404 si no existe o no es visible para el usuario: no se revela cuál de los dos. */
     private UadNoticia noticiaVisible(final UUID id, final UadUsuarioActual.Actor actor) {
         final UadNoticia n = noticiaRepository.findById(id).orElseThrow(UadException::noEncontrado);
-        if (!UadCompetencia.esVisiblePara(actor.equipos(), n.getTipo(), n.vinculacionEfectiva())) throw UadException.noEncontrado();
+        if (!esVisible(n, actor)) throw UadException.noEncontrado();
         return n;
+    }
+
+    /**
+     * Equipo con el que se firma un evento de la noticia: el del usuario si tiene uno; si tiene ambos (ADMIN), el
+     * instructor según la vinculación, o ninguno si aún no está determinada.
+     */
+    static EquipoUad equipoEvento(final UadNoticia n, final UadUsuarioActual.Actor actor) {
+        if (actor == null) return null;
+        if (actor.equipoPrincipal() != null) return actor.equipoPrincipal();
+        final EquipoUad instructor = UadCompetencia.equipoInstructor(n == null ? null : n.vinculacionEfectiva());
+        return instructor != null && actor.equipos().contains(instructor) ? instructor : null;
     }
 
     private void exigirVersion(final UadNoticia n, final Long version) {
@@ -401,7 +497,8 @@ public class UadNoticiaService {
         e.setFecha(Instant.now());
         e.setDescripcion(descripcion);
         e.setProfesional(actor == null ? null : actor.nombre());
-        e.setEquipo(actor == null ? null : actor.equipoPrincipal());
+        e.setEquipo(caso != null && actor != null && actor.equipos().contains(caso.getEquipoResponsable()) && actor.equipoPrincipal() == null
+                ? caso.getEquipoResponsable() : equipoEvento(noticia, actor));
         e.setFase(caso == null ? null : caso.getFaseActual());
         e.setEstadoAnterior(estadoAnterior);
         e.setEstadoNuevo(estadoNuevo);

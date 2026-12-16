@@ -6,12 +6,12 @@ import jakarta.servlet.http.HttpServletRequest;
  * Dirección IP de quien hace la petición. Detrás del proxy de QA/producción la IP real viaja en
  * {@code X-Forwarded-For} (la primera es la del cliente); sin proxy se usa la del socket.
  */
-final class IpCliente {
+public final class IpCliente {
 
     private IpCliente() {
     }
 
-    static String de(final HttpServletRequest request) {
+    public static String de(final HttpServletRequest request) {
         final String reenviada = request.getHeader("X-Forwarded-For");
         if (reenviada != null && !reenviada.isBlank()) {
             final String primera = reenviada.split(",")[0].trim();

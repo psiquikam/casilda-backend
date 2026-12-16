@@ -5,6 +5,7 @@ import co.edu.udea.casilda.model.entity.EndpointRole;
 import co.edu.udea.casilda.model.entity.Rol;
 import co.edu.udea.casilda.repository.EndpointRepository;
 import co.edu.udea.casilda.repository.EndpointRoleRepository;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
@@ -54,6 +55,19 @@ public class DynamicEndpointAuthorizationManager
         return checkPath(authenticationSupplier, "POST", "/solicitudes/acompanamiento/" + solicitudId + "/asignar");
     }
 
+    /**
+     * {@code true} si la petición coincide con una ruta activa marcada {@code publico = true}. Lo usa
+     * {@link JwtAuthenticationFilter} para ignorar un token inválido en rutas públicas (T3, entrega 4 UAD).
+     */
+    public boolean esRutaPublica(final HttpServletRequest request) {
+        final String method = request.getMethod();
+        final String path = pathSinContexto(request);
+        return endpointRepository.findByActivoTrue().stream()
+                .filter(endpoint -> method.equalsIgnoreCase(endpoint.getHttpMethod()) || "ANY".equalsIgnoreCase(endpoint.getHttpMethod()))
+                .filter(endpoint -> Boolean.TRUE.equals(endpoint.getPublico()))
+                .anyMatch(endpoint -> pathMatcher.match(endpoint.getPath(), path));
+    }
+
     private AuthorizationDecision checkPath(
             final Supplier<Authentication> authenticationSupplier, final String method, final String path
     ) {
@@ -91,8 +105,12 @@ public class DynamicEndpointAuthorizationManager
     }
 
     private String getRequestPath(final RequestAuthorizationContext context) {
-        final String requestUri = context.getRequest().getRequestURI();
-        final String contextPath = context.getRequest().getContextPath();
+        return pathSinContexto(context.getRequest());
+    }
+
+    static String pathSinContexto(final HttpServletRequest request) {
+        final String requestUri = request.getRequestURI();
+        final String contextPath = request.getContextPath();
         if (contextPath != null && !contextPath.isEmpty() && requestUri.startsWith(contextPath)) {
             return requestUri.substring(contextPath.length());
         }
