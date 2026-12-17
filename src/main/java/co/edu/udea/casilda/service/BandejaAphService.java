@@ -204,6 +204,7 @@ public class BandejaAphService {
         if (reporte.getUsuario() != null) {
             atencionService.registrarEvento(atencion, reporte.getUsuario(), "CREACION", ahora);
         }
+        reporte.setRemitidoLineaAlma(true);
         log.info("Reporte {} remitido a Línea Alma como {}", reporte.getCodigo(), atencion.getCodigo());
         return java.util.Optional.of(atencion.getCodigo());
     }
