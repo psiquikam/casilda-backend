@@ -138,15 +138,23 @@ public class BandejaAphService {
     /**
      * Remisión que genera un reporte de «Reportar caso» cuya ruta es Línea Alma. Elegir la ruta en el formulario
      * es la autorización de la persona, por eso no lleva el bloque de consentimiento (queda anotado en la evidencia).
-     * Sin datos completos o sin un celular válido no se remite: el reporte sigue visible en la Bandeja de reparto.
+     * Sin datos completos, o sin un celular ni un correo válidos, no se remite: el reporte sigue visible en la Bandeja de reparto.
      *
      * @return el código ALMA creado, o vacío si no se pudo o no correspondía remitir
      */
     @Transactional
     public java.util.Optional<String> recibirDeReporte(ReporteCaso reporte) {
-        if (!reporte.tieneDatosCompletos() || !StringUtils.hasText(reporte.getContactoWhatsapp())
-                || !TELEFONO.matcher(reporte.getContactoWhatsapp().trim()).matches()) {
-            log.info("Reporte {} no se remite a Línea Alma: faltan datos de la persona o un celular válido",
+        String celular = reporte.getContactoWhatsapp() == null ? null : reporte.getContactoWhatsapp().trim();
+        if (celular != null && !TELEFONO.matcher(celular).matches()) {
+            celular = null;
+        }
+        String correo = StringUtils.hasText(reporte.getContactoCorreo()) ? reporte.getContactoCorreo().trim()
+                : reporte.getVictimaCorreo() == null ? null : reporte.getVictimaCorreo().trim();
+        if (correo != null && (correo.length() > 150 || !CORREO.matcher(correo).matches())) {
+            correo = null;
+        }
+        if (!reporte.tieneDatosCompletos() || (celular == null && correo == null)) {
+            log.info("Reporte {} no se remite a Línea Alma: faltan datos de la persona o un medio de contacto válido",
                     reporte.getCodigo());
             return java.util.Optional.empty();
         }
@@ -175,10 +183,10 @@ public class BandejaAphService {
         if (reporte.getFechaNacimiento() != null) {
             persona.put("fechaNacimiento", reporte.getFechaNacimiento().toString());
         }
-        persona.put("telefonoPrincipal", reporte.getContactoWhatsapp().trim());
-        String correo = StringUtils.hasText(reporte.getContactoCorreo()) ? reporte.getContactoCorreo().trim()
-                : reporte.getVictimaCorreo() == null ? null : reporte.getVictimaCorreo().trim();
-        if (correo != null && CORREO.matcher(correo).matches() && correo.length() <= 150) {
+        if (celular != null) {
+            persona.put("telefonoPrincipal", celular);
+        }
+        if (correo != null) {
             persona.put("correoPersonal", correo);
         }
         String relato = "Reporte " + reporte.getCodigo() + " de «Reportar caso». " + reporte.getDescripcionHechos();
