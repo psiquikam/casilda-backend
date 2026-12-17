@@ -387,7 +387,7 @@ public class AtencionAlmaService {
             errores.put(violation.getPropertyPath().toString(), violation.getMessage());
         }
         if (StringUtils.hasText(dto.getCanalIngreso())
-                && !(remision ? Set.of("REMISION_EA", "REMISION_SPYB", "REMISION_UAD")
+                && !(remision ? Set.of("REMISION_EA", "REMISION_SPYB", "REMISION_UAD", "REMISION_REPORTE")
                               : Set.of("LLAMADA", "WHATSAPP")).contains(dto.getCanalIngreso())) {
             errores.put("canalIngreso", "Seleccione un canal de ingreso válido.");
         }
