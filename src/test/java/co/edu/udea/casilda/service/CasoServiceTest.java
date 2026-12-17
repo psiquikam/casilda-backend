@@ -89,6 +89,9 @@ class CasoServiceTest {
     @Mock
     private PresuntoAgresorRepository presuntoAgresorRepository;
 
+    @org.mockito.Spy
+    private GrupoAtencionService grupoAtencionService;
+
     @InjectMocks
     private CasoService casoService;
 
