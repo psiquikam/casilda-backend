@@ -1,5 +1,8 @@
 package co.edu.udea.casilda.service.seguridad;
 
+import org.mockito.InOrder;
+import co.edu.udea.casilda.model.enums.seguridad.DestinoRemisionSeguridad;
+import co.edu.udea.casilda.exception.ConflictoEstadoException;
 import co.edu.udea.casilda.dto.request.seguridad.CrearRemisionSeguridadRequest;
 import co.edu.udea.casilda.exception.AccesoDenegadoException;
 import co.edu.udea.casilda.exception.FieldValidationException;
@@ -13,6 +16,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -54,6 +58,22 @@ class RemisionSeguridadServiceTest {
         when(registros.visible(1L, actor)).thenReturn(new RegistroSeguridad());
 
         assertThrows(FieldValidationException.class, () -> service.crear(remitirA("LINEA_ALMA")));
+        verify(remisiones, never()).save(any());
+    }
+
+    @Test
+    void bloqueaLaActuacionAntesDeComprobarSiYaFueRemitida() {
+        var actor = actor(PerfilSeguridad.ANALISTA);
+        RegistroSeguridad registro = new RegistroSeguridad();
+        registro.setId(1L);
+        when(registros.visible(1L, actor)).thenReturn(registro);
+        when(remisiones.existsByRegistroIdAndDestino(1L, DestinoRemisionSeguridad.UAD)).thenReturn(true);
+
+        assertThrows(ConflictoEstadoException.class, () -> service.crear(remitirA("UAD")));
+
+        InOrder orden = inOrder(remisiones);
+        orden.verify(remisiones).bloquearActuacion(1L);
+        orden.verify(remisiones).existsByRegistroIdAndDestino(1L, DestinoRemisionSeguridad.UAD);
         verify(remisiones, never()).save(any());
     }
 }

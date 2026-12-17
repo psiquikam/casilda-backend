@@ -71,6 +71,9 @@ public class RemisionSeguridadService {
         if (destino.esExterno() && !StringUtils.hasText(req.getEntidadExterna())) {
             throw new FieldValidationException(Map.of("entidadExterna", "Indique la entidad."));
         }
+        if (!destino.esExterno()) {
+            remisiones.bloquearActuacion(registro.getId());
+        }
         if (!destino.esExterno() && remisiones.existsByRegistroIdAndDestino(registro.getId(), destino)) {
             throw new ConflictoEstadoException("Esta actuación ya fue remitida a " + destino.getNombre() + ".");
         }
