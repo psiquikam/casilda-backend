@@ -72,6 +72,7 @@ public class GestionRegistroSeguridadService {
     private final HistorialSeguridadService historial;
     private final RevisionRegistroSeguridad revision;
     private final RegistroSeguridadMapper mapper;
+    private final co.edu.udea.casilda.repository.seguridad.RemisionSeguridadRepository remisiones;
 
     @Transactional(readOnly = true)
     public ConteosBandejaResponse conteos() {
@@ -81,6 +82,7 @@ public class GestionRegistroSeguridadService {
                 .enRevision(repository.countByEstadoIn(EnumSet.of(EstadoRegistroSeguridad.EN_REVISION,
                         EstadoRegistroSeguridad.SUBSANACION_REQUERIDA)))
                 .pendienteVinculacion(repository.countByEstadoIn(EnumSet.of(EstadoRegistroSeguridad.PENDIENTE_VINCULACION)))
+                .remisiones(remisiones.count())
                 .build();
     }
 

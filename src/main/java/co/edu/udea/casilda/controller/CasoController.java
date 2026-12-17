@@ -51,6 +51,15 @@ public class CasoController {
         return ResponseEntity.ok(casoService.obtenerCasoPorId(id));
     }
 
+    @PutMapping("/{id}/grupo-atencion")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Asignar a mano el grupo de atención",
+            description = "Grupo 1 a 6; con grupo nulo el caso vuelve al cálculo automático.")
+    public ResponseEntity<CasoListResponse> asignarGrupoAtencion(@PathVariable Long id,
+            @RequestBody co.edu.udea.casilda.dto.request.GrupoAtencionRequest request) {
+        return ResponseEntity.ok(casoService.asignarGrupoAtencion(id, request.getGrupo()));
+    }
+
     @PostMapping("/pestana/0")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<CasoResponse> registrarPestanaDatosPersona(

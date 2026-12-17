@@ -62,6 +62,7 @@ public class SolicitudAcompanamientoService {
     private final AuditoriaCasoService auditoriaCasoService;
     private final SolicitudAtencionRepository solicitudAtencionRepository;
     private final EntityManager entityManager;
+    private final org.springframework.context.ApplicationEventPublisher eventos;
 
     // Repositorios auxiliares
     private final CorreoPersonaRepository correoPersonaRepository;
@@ -121,6 +122,7 @@ public class SolicitudAcompanamientoService {
         // Paso 3: Crear SolicitudAtencion
         SolicitudAtencion solicitud = crearSolicitudAtencion(remision, solicitante, request);
         camposSpyb.registrarOrigen(solicitud);
+        remitirAUadSiSePidio(solicitud.getId(), request.getAgresorRemitirUad());
 
         log.info("Solicitud creada exitosamente con ID: {}", solicitud.getId());
 
@@ -500,6 +502,56 @@ public class SolicitudAcompanamientoService {
     }
 
     /**
+     * Radica en la Bandeja de reparto un reporte de «Reportar caso» con datos completos. El endpoint del reporte es
+     * público: si la persona ya existe no se le cambia nada, y el contacto queda en la solicitud, no en la persona.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public SolicitudAtencion crearDesdeReporte(co.edu.udea.casilda.model.entity.ReporteCaso reporte) {
+        Persona solicitante = personaRepository
+                .findByNumeroDocumentoAndTipoIdentificacion_Id(reporte.getNumeroDocumento(),
+                        reporte.getTipoDocumento().getId())
+                .orElseGet(() -> {
+                    Persona nueva = new Persona();
+                    nueva.setPrimerNombre(reporte.getVictimaPrimerNombre());
+                    nueva.setSegundoNombre(reporte.getVictimaSegundoNombre());
+                    nueva.setPrimerApellido(reporte.getVictimaPrimerApellido());
+                    nueva.setSegundoApellido(reporte.getVictimaSegundoApellido());
+                    nueva.setNumeroDocumento(reporte.getNumeroDocumento());
+                    nueva.setTipoIdentificacion(reporte.getTipoDocumento());
+                    if (reporte.getFechaNacimiento() != null) {
+                        nueva.setFechaNacimiento(reporte.getFechaNacimiento().atStartOfDay());
+                    }
+                    return personaRepository.save(nueva);
+                });
+
+        SolicitudAtencion solicitud = new SolicitudAtencion();
+        solicitud.setSolicitante(solicitante);
+        solicitud.setIdentidadGenero(reporte.getVictimaIdentidadGenero());
+        solicitud.setUsuarioCreacion(reporte.getUsuario());
+        solicitud.setUsuarioActualizacion(reporte.getUsuario());
+        solicitud.setTipoSolicitud(tipoSolicitudRepository.findById(TipoSolicitud.DIRECTA.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("TipoSolicitud directa no encontrado")));
+        solicitud.setEstadoSolicitud(estadoSolicitudRepository.findById(EstadoSolicitud.SIN_ASIGNAR.getId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "EstadoSolicitud no encontrado con ID: " + EstadoSolicitud.SIN_ASIGNAR.getId())));
+
+        boolean contactar = Boolean.TRUE.equals(reporte.getDeseaContacto());
+        String encabezado = "Reporte " + reporte.getCodigo() + " de «Reportar caso»"
+                + (reporte.getTipoReportante() == co.edu.udea.casilda.model.enums.TipoReportanteEnum.TERCERO
+                        ? ", hecho por un tercero" : "")
+                + (contactar ? "." : ". NO pidió que la contactaran.");
+        solicitud.setDescripcionHechos(encabezado + "\n\n" + reporte.getDescripcionHechos());
+        solicitud.setLugarOcurrencia(normalizarTextoOpcional(
+                co.edu.udea.casilda.dto.response.ReporteRecibidoResponse.lugar(reporte)));
+        if (contactar) {
+            solicitud.setObservacionesCorreo(reporte.getContactoCorreo());
+            solicitud.setObservacionesTelefono(reporte.getContactoWhatsapp() == null
+                    ? null : "WhatsApp: " + reporte.getContactoWhatsapp());
+        }
+        return solicitudAtencionRepository.save(solicitud);
+    }
+
+    /**
      * Crea la solicitud de atención
      */
     private SolicitudAtencion crearSolicitudAtencion(Remision remision, Persona solicitante,
@@ -548,6 +600,14 @@ public class SolicitudAcompanamientoService {
                 request.getAgresorVinculoVictimaId(), request.getAgresorOtroVinculoVictima(),
                 request.getAgresorCorreo(), request.getAgresorRemitirUad());
         return guardada;
+    }
+
+    /** La noticia de la UAD se crea después del commit, para que un fallo allí no pierda la solicitud. */
+    private void remitirAUadSiSePidio(Long solicitudId, String remitirUad) {
+        if (remitirUad != null && "si".equalsIgnoreCase(remitirUad.trim())) {
+            eventos.publishEvent(new co.edu.udea.casilda.service.uad.UadRadicacionService
+                    .SolicitudRemitidaUadEvent(solicitudId));
+        }
     }
 
     private VinculoUdeA buscarVinculoUdea(Integer id) {
@@ -911,6 +971,7 @@ public class SolicitudAcompanamientoService {
                 req.getAgresorVinculoUdeaId(), req.getAgresorOtroVinculoUdea(),
                 req.getAgresorVinculoVictimaId(), req.getAgresorOtroVinculoVictima(),
                 req.getAgresorCorreo(), req.getAgresorRemitirUad());
+        remitirAUadSiSePidio(solicitud.getId(), req.getAgresorRemitirUad());
 
         if (req.getMedioSolicitudId() != null) {
             solicitud.setMedioSolicitud(medioSolicitudRepository.findById(req.getMedioSolicitudId())

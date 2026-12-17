@@ -41,6 +41,13 @@ public class DerivacionInternaAlmaController {
         return ResponseEntity.ok(service.listar(tipoContexto, idContexto, auth));
     }
 
+    @GetMapping("/recibidas")
+    @Operation(summary = "Consultar las derivaciones que Línea Alma envió a Equipo de Atención")
+    public ResponseEntity<List<co.edu.udea.casilda.dto.response.DerivacionRecibidaResponse>> recibidas(
+            Authentication auth) {
+        return ResponseEntity.ok(service.recibidasEquipoAtencion(auth));
+    }
+
     @PostMapping("/{idDerivacion}/seguimientos")
     @Operation(summary = "Registrar una novedad de una derivación interna")
     public ResponseEntity<DerivacionInternaAlmaResponse> agregarSeguimiento(@PathVariable String idDerivacion,
