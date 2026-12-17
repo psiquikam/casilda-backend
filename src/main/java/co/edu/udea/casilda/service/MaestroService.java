@@ -851,15 +851,22 @@ public class MaestroService {
     }
 
     /**
-     * Obtiene lista de rutas de activación
+     * Obtiene lista de rutas de activación para quien reporta un caso. Equipo de Atención guarda en la misma tabla
+     * sus rutas externas ({@code EA_*}) y sus opciones «Otra» ({@code otras-rutas-*}); esas se listan por
+     * {@code /rutas-internas} y {@code /rutas-externas}, no aquí.
      */
     @Transactional(readOnly = true)
     public List<MaestroDTO> obtenerRutasActivacion() {
         log.info("Obteniendo rutas de activación desde la base de datos");
         return rutaActivacionRepository.findAll().stream()
             .filter(r -> Boolean.TRUE.equals(r.getActivo()))
+            .filter(r -> !esRutaSoloDeEquipoAtencion(r.getCodigo()))
             .map(r -> new MaestroDTO(r.getId().longValue(), r.getCodigo(), r.getNombre()))
             .collect(Collectors.toList());
+    }
+
+    static boolean esRutaSoloDeEquipoAtencion(final String codigo) {
+        return codigo != null && (codigo.startsWith("EA_") || codigo.startsWith("otras-rutas-"));
     }
 
     @Transactional(readOnly = true)
