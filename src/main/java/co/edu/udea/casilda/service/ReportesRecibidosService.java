@@ -46,7 +46,7 @@ public class ReportesRecibidosService {
      */
     @Transactional
     public Long convertirEnSolicitud(final String codigo) {
-        final ReporteCaso reporte = reportes.findByCodigo(codigo)
+        final ReporteCaso reporte = reportes.bloquearPorCodigo(codigo)
                 .orElseThrow(() -> new ResourceNotFoundException("Reporte no encontrado: " + codigo));
         if (reporte.getSolicitud() != null) {
             throw new ConflictoEstadoException("Este reporte ya es la solicitud n.º " + reporte.getSolicitud().getId() + ".");
