@@ -34,6 +34,7 @@ public class CasoService {
     private final SolicitudAtencionRepository solicitudAtencionRepository;
     private final PersonaRepository personaRepository;
     private final CasoRepository casoRepository;
+    private final GrupoAtencionService grupoAtencionService;
     private final AtencionRepository atencionRepository;
     private final UsuarioRepository usuarioRepository;
     private final AuditoriaCasoService auditoriaCasoService;
@@ -820,6 +821,7 @@ public class CasoService {
                 .tipoSolicitud(sa != null && sa.getTipoSolicitud() != null ? sa.getTipoSolicitud().getNombre() : null)
                 .unidadAdministrativa(unidadAdministrativaNombre)
                 .profesional(profesionalNombre)
+                .grupoAtencion(grupoAtencionService.calcular(caso))
                 .tipoAsignacion(tipoAsignacionNombre)
                 .unidadAcademica(unidadAcademicaNombre)
                 .campus(campusNombre)

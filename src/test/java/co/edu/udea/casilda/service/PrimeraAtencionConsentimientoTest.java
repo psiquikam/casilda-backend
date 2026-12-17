@@ -73,6 +73,9 @@ class PrimeraAtencionConsentimientoTest {
     @Mock private TipoRemisionRepository tipoRemisionRepository;
     @Mock private ApreciacionAdicionalAtencionRepository apreciacionAdicionalAtencionRepository;
     @Mock private TipoApreciacionRepository tipoApreciacionRepository;
+    @org.mockito.Spy
+    private GrupoAtencionService grupoAtencionService;
+
     @InjectMocks private AtencionService atencionService;
 
     @AfterEach

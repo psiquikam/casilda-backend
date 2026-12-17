@@ -50,6 +50,8 @@ public class CasoListResponse {
     private String unidadAdministrativa;
     private String profesional;
     private String tipoAsignacion;
+    /** Calculado; nulo mientras no se pueda determinar. */
+    private String grupoAtencion;
     private String unidadAcademica;
     private String campus;
     private String identidadGenero;
