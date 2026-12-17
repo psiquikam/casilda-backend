@@ -76,6 +76,11 @@ public class UadRadicacionService {
     public record RutasAtencionRegistradasEvent(Long atencionId, Set<Integer> idsRutaActivacion) {
     }
 
+    /** Evento de una remisión de Seguridad a la UAD, con los datos ya leídos de la actuación. */
+    public record RemisionSeguridadUadEvent(Long remisionId, String casoId, String hechos, String lugar,
+                                            String presunto, VinculacionInvestigado vinculacion) {
+    }
+
     @Transactional
     public UadResponses.RadicacionNda radicarNda(final RadicacionNdaRequest cuerpo) {
         final UadNoticia n = new UadNoticia();
@@ -130,6 +135,34 @@ public class UadRadicacionService {
         } catch (RuntimeException ex) {
             log.error("UAD: no se pudo crear la NDI de la atención {}; los acuerdos quedaron guardados",
                     evento.atencionId(), ex);
+        }
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void alRemitirDesdeSeguridad(final RemisionSeguridadUadEvent e) {
+        try {
+            final String referencia = "SPYB-REM-" + e.remisionId();
+            if (noticiaRepository.findByReferenciaOrigen(referencia).isPresent()) return;
+            final UadNoticia n = new UadNoticia();
+            n.setTipo(TipoNoticia.NDI);
+            n.setConsecutivo(consecutivos.siguiente(TipoNoticia.NDI));
+            n.setOrigenTipo(TipoOrigenNoticia.REMISION_ACTOR);
+            n.setActorRemitente(ActorRuta.SEGURIDAD);
+            n.setReferenciaOrigen(referencia);
+            n.setCasoId(e.casoId());
+            n.setFechaRecepcion(Instant.now());
+            n.setEstado(UadCompetencia.esDeterminada(e.vinculacion())
+                    ? EstadoNoticia.RECIBIDA : EstadoNoticia.PENDIENTE_CLASIFICACION);
+            n.setVinculacionDeclarada(e.vinculacion());
+            n.setDescripcionHechos(e.hechos());
+            n.setLugarOcurrencia(texto(e.lugar()));
+            n.setPresuntoResponsable(texto(e.presunto()));
+            noticiaRepository.save(n);
+            registrar(n, "Se registró la noticia " + n.getConsecutivo() + " por remisión de Seguridad.");
+        } catch (RuntimeException ex) {
+            log.error("UAD: no se pudo crear la NDI de la remisión de Seguridad {}; la remisión quedó guardada",
+                    e.remisionId(), ex);
         }
     }
 

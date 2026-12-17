@@ -20,7 +20,9 @@ public enum AccionEventoSeguridad implements CatalogoSeguridad {
     VINCULACION_CASO("Vinculación a caso"),
     ACTUACION_INDEPENDIENTE("Cierre como actuación independiente"),
     SUBSANACION_SOLICITADA("Subsanación solicitada"),
-    CASO_SOLICITADO("Caso solicitado al Equipo de Atención");
+    CASO_SOLICITADO("Caso solicitado al Equipo de Atención"),
+    REMISION("Remisión a otra área o entidad"),
+    REQUERIMIENTO_UAD("Requerimiento de la UAD");
 
     private final String nombre;
 }
