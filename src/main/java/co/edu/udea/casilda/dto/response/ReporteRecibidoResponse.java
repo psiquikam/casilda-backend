@@ -15,7 +15,8 @@ import java.util.stream.Stream;
  */
 public record ReporteRecibidoResponse(String codigo, Instant fechaRegistro, String ruta, boolean anonimo,
         boolean porTercero, String personaAfectada, boolean deseaContacto, String correo, String whatsapp,
-        String lugar, String descripcionHechos, boolean datosCompletos, String documento, Long solicitudId) {
+        String lugar, String descripcionHechos, boolean datosCompletos, String documento, Long solicitudId,
+        String otraRuta) {
 
     public static ReporteRecibidoResponse desde(final ReporteCaso r) {
         final boolean tercero = r.getTipoReportante() == TipoReportanteEnum.TERCERO;
@@ -30,7 +31,7 @@ public record ReporteRecibidoResponse(String codigo, Instant fechaRegistro, Stri
                 tercero, persona, contacto, contacto ? r.getContactoCorreo() : null,
                 contacto ? r.getContactoWhatsapp() : null, lugar(r), r.getDescripcionHechos(), completos,
                 completos ? r.getTipoDocumento().getCodigo() + " " + r.getNumeroDocumento() : null,
-                r.getSolicitud() == null ? null : r.getSolicitud().getId());
+                r.getSolicitud() == null ? null : r.getSolicitud().getId(), r.getOtraRuta());
     }
 
     /** Lugar de los hechos en una sola línea. */

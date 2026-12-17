@@ -43,4 +43,12 @@ class ReporteRecibidoResponseTest {
         assertEquals("CC 100000001", respuesta.documento());
         assertEquals("Persona Ficticia", respuesta.personaAfectada());
     }
+
+    @Test
+    void devuelveCualEsLaOtraRuta() {
+        ReporteCaso reporte = new ReporteCaso();
+        reporte.setOtraRuta("Personería");
+
+        assertEquals("Personería", ReporteRecibidoResponse.desde(reporte).otraRuta());
+    }
 }
