@@ -15,6 +15,8 @@ public interface UadNoticiaRepository extends JpaRepository<UadNoticia, UUID>, J
 
     Optional<UadNoticia> findByReporteCasoId(Long reporteCasoId);
 
+    Optional<UadNoticia> findByReferenciaOrigen(String referenciaOrigen);
+
     /** «Mis reportes»: noticias cuyo reporte de origen radicó este usuario. El dueño se filtra en la consulta. */
     Page<UadNoticia> findByReporteCasoUsuarioId(Long usuarioId, Pageable pageable);
 
