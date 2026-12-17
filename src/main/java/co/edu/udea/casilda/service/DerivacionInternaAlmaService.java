@@ -1,6 +1,7 @@
 package co.edu.udea.casilda.service;
 
 import co.edu.udea.casilda.dto.response.DerivacionInternaAlmaResponse;
+import co.edu.udea.casilda.dto.response.DerivacionRecibidaResponse;
 import co.edu.udea.casilda.exception.AtencionAlmaException;
 import co.edu.udea.casilda.model.entity.DerivacionInternaAlma;
 import co.edu.udea.casilda.repository.CatalogoAlmaItemRepository;
@@ -34,6 +35,16 @@ public class DerivacionInternaAlmaService {
     private final CatalogoAlmaItemRepository catalogos;
     private final SeguimientoRemisionAlmaRepository seguimientos;
     private final ValidacionSeguimientoRemisionAlma validacionSeguimiento;
+
+    /** Coordinación del equipo de atención: quién ve lo que Línea Alma le deriva. */
+    private static final Set<String> LECTURA_RECIBIDAS = Set.of("ADMIN", "EA_COORDINACION");
+
+    @Transactional(readOnly = true)
+    public List<DerivacionRecibidaResponse> recibidasEquipoAtencion(Authentication auth) {
+        atencionService.verificarRol(auth, LECTURA_RECIBIDAS);
+        return derivaciones.findTop200ByDestinoOrderByFechaRegistroDesc("EA").stream()
+                .map(DerivacionRecibidaResponse::desde).toList();
+    }
 
     @Transactional
     public DerivacionInternaAlmaResponse crear(JsonNode request, Authentication auth) {

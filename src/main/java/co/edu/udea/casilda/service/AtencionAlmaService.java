@@ -387,7 +387,7 @@ public class AtencionAlmaService {
             errores.put(violation.getPropertyPath().toString(), violation.getMessage());
         }
         if (StringUtils.hasText(dto.getCanalIngreso())
-                && !(remision ? Set.of("REMISION_EA", "REMISION_SPYB", "REMISION_UAD")
+                && !(remision ? Set.of("REMISION_EA", "REMISION_SPYB", "REMISION_UAD", "REMISION_REPORTE")
                               : Set.of("LLAMADA", "WHATSAPP")).contains(dto.getCanalIngreso())) {
             errores.put("canalIngreso", "Seleccione un canal de ingreso válido.");
         }
@@ -728,7 +728,17 @@ public class AtencionAlmaService {
         return atencion.getCodigo();
     }
 
+    /** Un reporte puede llegar solo con correo: entonces el celular no se exige para gestionar la atención. */
+    static boolean seContactaPorCorreo(JsonNode datos) {
+        return "REMISION_REPORTE".equals(datos.path("canalIngreso").asText())
+                && !StringUtils.hasText(datos.path("persona").path("telefonoPrincipal").asText(null))
+                && StringUtils.hasText(datos.path("persona").path("correoPersonal").asText(null));
+    }
+
     private void validarTelefonoParaGestion(AtencionAlmaAph atencion) {
+        if (seContactaPorCorreo(atencion.getDatos())) {
+            return;
+        }
         String telefono = atencion.getDatos().path("persona").path("telefonoPrincipal").asText(null);
         if (telefono == null || !telefono.matches(PATRON_TELEFONO)) {
             throw validacion(Map.of("persona.telefonoPrincipal", MENSAJE_TELEFONO));

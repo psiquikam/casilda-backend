@@ -131,6 +131,21 @@ public class ReporteCaso extends Auditable {
     @Column(name = "contacto_whatsapp", length = 12)
     private String contactoWhatsapp;
 
+    /** Solicitud que este reporte radicó en la Bandeja de reparto; nula si no traía datos completos. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "idsolicitud")
+    private SolicitudAtencion solicitud;
+
+    /** Sin nombre, apellido y documento de la persona afectada no se puede radicar una solicitud. */
+    public boolean tieneDatosCompletos() {
+        return tipoDocumento != null && numeroDocumento != null
+                && victimaPrimerNombre != null && victimaPrimerApellido != null;
+    }
+
+    /** Verdadero si el reporte llegó a la bandeja de APH: entonces no se ofrece en «Reportes» de Equipo de Atención. */
+    @Column(name = "remitido_linea_alma")
+    private Boolean remitidoLineaAlma = Boolean.FALSE;
+
     @Column(name = "agresor_numero_documento", length = 20)
     private String agresorNumeroDocumento;
 

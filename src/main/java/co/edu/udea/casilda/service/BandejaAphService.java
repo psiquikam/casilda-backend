@@ -2,6 +2,7 @@ package co.edu.udea.casilda.service;
 
 import co.edu.udea.casilda.exception.AtencionAlmaException;
 import co.edu.udea.casilda.model.entity.AtencionAlmaAph;
+import co.edu.udea.casilda.model.entity.ReporteCaso;
 import co.edu.udea.casilda.model.entity.Usuario;
 import co.edu.udea.casilda.repository.AtencionAlmaAphRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -33,6 +34,10 @@ public class BandejaAphService {
             "EA", Set.of("ADMIN", "EA_COORDINACION", "PROFESIONAL", "COORDINADOR"),
             "SPYB", Set.of("ADMIN", "SPB_ANALISTA"),
             "UAD", Set.of("ADMIN", "UAD_COORDINACION", "UAD_EQUIPO_3", "UAD_EQUIPO_4"));
+    /** Origen de las remisiones que llegan solas desde «Reportar caso»; nadie lo puede enviar a mano. */
+    public static final String ORIGEN_REPORTE = "REPORTE";
+    private static final java.util.regex.Pattern TELEFONO = java.util.regex.Pattern.compile("^[0-9]{7,10}$");
+    private static final java.util.regex.Pattern CORREO = java.util.regex.Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
     private static final Set<String> ESTADOS = Set.of("BORRADOR", "EN_GESTION_APH",
             "PENDIENTE_PSICOLOGIA", "ABIERTO_ACTIVO", "EN_SEGUIMIENTO", "CERRADO");
 
@@ -130,6 +135,88 @@ public class BandejaAphService {
         return atencionService.respuesta(atencion, auth);
     }
 
+    /**
+     * Remisión que genera un reporte de «Reportar caso» cuya ruta es Línea Alma. Elegir la ruta en el formulario
+     * es la autorización de la persona, por eso no lleva el bloque de consentimiento (queda anotado en la evidencia).
+     * Sin datos completos, o sin un celular ni un correo válidos, no se remite: el reporte sigue visible en la Bandeja de reparto.
+     *
+     * @return el código ALMA creado, o vacío si no se pudo o no correspondía remitir
+     */
+    @Transactional
+    public java.util.Optional<String> recibirDeReporte(ReporteCaso reporte) {
+        String celular = reporte.getContactoWhatsapp() == null ? null : reporte.getContactoWhatsapp().trim();
+        if (celular != null && !TELEFONO.matcher(celular).matches()) {
+            celular = null;
+        }
+        String correo = StringUtils.hasText(reporte.getContactoCorreo()) ? reporte.getContactoCorreo().trim()
+                : reporte.getVictimaCorreo() == null ? null : reporte.getVictimaCorreo().trim();
+        if (correo != null && (correo.length() > 150 || !CORREO.matcher(correo).matches())) {
+            correo = null;
+        }
+        if (!reporte.tieneDatosCompletos() || (celular == null && correo == null)) {
+            log.info("Reporte {} no se remite a Línea Alma: faltan datos de la persona o un medio de contacto válido",
+                    reporte.getCodigo());
+            return java.util.Optional.empty();
+        }
+        Instant ahora = Instant.now();
+        Long ya = jdbc.queryForObject("""
+                SELECT count(*) FROM atencionalmaaph
+                WHERE datosremision->>'origen' = :origen AND datosremision->>'referenciaOrigen' = :ref
+                """, new MapSqlParameterSource().addValue("origen", ORIGEN_REPORTE)
+                        .addValue("ref", reporte.getCodigo()), Long.class);
+        if (ya != null && ya > 0) {
+            return java.util.Optional.empty();
+        }
+        ObjectNode datos = objectMapper.createObjectNode();
+        datos.put("canalIngreso", "REMISION_" + ORIGEN_REPORTE);
+        ObjectNode persona = datos.putObject("persona");
+        persona.put("tipoIdentificacion", reporte.getTipoDocumento().getCodigo());
+        persona.put("numeroIdentificacion", reporte.getNumeroDocumento().trim());
+        persona.put("primerNombre", reporte.getVictimaPrimerNombre());
+        if (StringUtils.hasText(reporte.getVictimaSegundoNombre())) {
+            persona.put("segundoNombre", reporte.getVictimaSegundoNombre());
+        }
+        persona.put("primerApellido", reporte.getVictimaPrimerApellido());
+        if (StringUtils.hasText(reporte.getVictimaSegundoApellido())) {
+            persona.put("segundoApellido", reporte.getVictimaSegundoApellido());
+        }
+        if (reporte.getFechaNacimiento() != null) {
+            persona.put("fechaNacimiento", reporte.getFechaNacimiento().toString());
+        }
+        if (celular != null) {
+            persona.put("telefonoPrincipal", celular);
+        }
+        if (correo != null) {
+            persona.put("correoPersonal", correo);
+        }
+        String relato = "Reporte " + reporte.getCodigo() + " de «Reportar caso». " + reporte.getDescripcionHechos();
+        datos.put("motivoConsulta", relato.length() > 2000 ? relato.substring(0, 2000) : relato);
+        atencionService.validarTipos(datos);
+        atencionService.validarDatos(datos, true);
+
+        ObjectNode evidencia = objectMapper.createObjectNode();
+        evidencia.put("origen", ORIGEN_REPORTE);
+        evidencia.put("referenciaOrigen", reporte.getCodigo());
+        evidencia.put("peligroInminente", false);
+        evidencia.put("consentimientoPorRuta", true);
+        evidencia.put("fechaRecepcionConsentimiento", ahora.toString());
+        AtencionAlmaAph atencion = new AtencionAlmaAph();
+        atencion.setCodigo(atencionService.generarCodigo(ahora));
+        atencion.setEstado("PENDIENTE_APH");
+        atencion.setVersion(1);
+        atencion.setDatos(datos);
+        atencion.setDatosRemision(evidencia);
+        atencion.setFechaCreacion(ahora);
+        atencion.setFechaActualizacion(ahora);
+        atenciones.saveAndFlush(atencion);
+        if (reporte.getUsuario() != null) {
+            atencionService.registrarEvento(atencion, reporte.getUsuario(), "CREACION", ahora);
+        }
+        reporte.setRemitidoLineaAlma(true);
+        log.info("Reporte {} remitido a Línea Alma como {}", reporte.getCodigo(), atencion.getCodigo());
+        return java.util.Optional.of(atencion.getCodigo());
+    }
+
     @Transactional
     public JsonNode tomar(String codigo, JsonNode request, Authentication auth) {
         atencionService.verificarRol(auth, RolesAlma.OPERACION_APH);
@@ -163,7 +250,7 @@ public class BandejaAphService {
                                       Authentication auth) {
         atencionService.verificarRol(auth, RolesAlma.LECTURA_BANDEJA_APH);
         if (!Set.of("remisiones", "mias").contains(vista) || page < 0 || size < 1 || size > 100
-                || (origen != null && (!"remisiones".equals(vista) || !ROLES_ORIGEN.containsKey(origen)))
+                || (origen != null && (!"remisiones".equals(vista) || !(ROLES_ORIGEN.containsKey(origen) || ORIGEN_REPORTE.equals(origen))))
                 || (estado != null && (!"mias".equals(vista) || !ESTADOS.contains(estado)))) {
             throw atencionService.validacion(Map.of("filtros", "Seleccione filtros y paginación válidos."));
         }

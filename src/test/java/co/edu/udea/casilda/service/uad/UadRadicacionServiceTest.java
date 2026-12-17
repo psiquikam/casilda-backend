@@ -49,7 +49,10 @@ class UadRadicacionServiceTest {
         when(consecutivos.siguiente(TipoNoticia.NDA)).thenReturn("NDA-2026-000001");
         when(consecutivos.siguiente(TipoNoticia.NDI)).thenReturn("NDI-2026-000001");
         when(noticias.findByReporteCasoId(any())).thenReturn(Optional.empty());
-        service = new UadRadicacionService(noticias, eventos, reportes, consecutivos);
+        service = new UadRadicacionService(noticias, eventos, reportes, consecutivos,
+                mock(co.edu.udea.casilda.repository.SolicitudAtencionRepository.class),
+                mock(co.edu.udea.casilda.repository.AtencionRepository.class),
+                mock(co.edu.udea.casilda.repository.RutaActivacionRepository.class));
     }
 
     @AfterEach
