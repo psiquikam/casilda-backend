@@ -181,6 +181,7 @@ public class CasoService {
             personaRepository.save(persona);
         }
 
+        grupoAtencionService.refrescar(caso);
         caso = casoRepository.save(caso);
         auditoriaCasoService.registrar(caso, usuario, esNuevo ? "CREACION" : "ACTUALIZACION",
                 esNuevo ? "Se creó un caso." : "Se actualizaron datos del caso.");
@@ -281,6 +282,7 @@ public class CasoService {
 
         solicitudAtencionRepository.save(solicitud);
         personaRepository.save(persona);
+        grupoAtencionService.refrescar(caso);
         casoRepository.save(caso);
         auditoriaCasoService.registrar(caso, usuario, "ACTUALIZACION", "Se actualizaron datos del caso.");
 
@@ -341,6 +343,7 @@ public class CasoService {
             caso.setActividadMisional(null);
         }
 
+        grupoAtencionService.refrescar(caso);
         Caso casoGuardado = casoRepository.save(caso);
 
         // Guardar hechos
@@ -386,6 +389,7 @@ public class CasoService {
             todosIdsModalidades.addAll(request.getModalidadesViolenciaPrejuicio());
 
         caso.getModalidadesViolencia().clear();
+        grupoAtencionService.refrescar(caso);
         casoRepository.saveAndFlush(caso);
 
         for (Integer idModalidad : todosIdsModalidades) {
@@ -415,6 +419,7 @@ public class CasoService {
         caso.setTipoViolenciaPorPrejuicio(request.getModalidadesViolenciaPrejuicio() != null
                 && !request.getModalidadesViolenciaPrejuicio().isEmpty());
 
+        grupoAtencionService.refrescar(caso);
         casoRepository.save(caso);
         auditoriaCasoService.registrar(caso, usuario, "ACTUALIZACION", "Se actualizaron datos del caso.");
         log.info("Pestaña 3: Tipos de violencia actualizados para caso ID: {}", caso.getId());
@@ -439,6 +444,7 @@ public class CasoService {
             guardarPresuntosAgresores(caso, request.getAgresores());
         }
 
+        grupoAtencionService.refrescar(caso);
         casoRepository.save(caso);
         auditoriaCasoService.registrar(caso, usuario, "ACTUALIZACION", "Se actualizaron datos del caso.");
         log.info("Pestaña 4: Datos de presunto agresor actualizados para caso ID: {}", caso.getId());
@@ -699,6 +705,16 @@ public class CasoService {
         return respuesta;
     }
 
+    /** Asigna a mano el grupo de atención (1 a 6) o, con {@code null}, vuelve al cálculo automático. */
+    @Transactional
+    public CasoListResponse asignarGrupoAtencion(Long id, Integer grupo) {
+        Caso caso = casoRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Caso no encontrado con ID: " + id));
+        grupoAtencionService.asignarManual(caso, grupo);
+        casoRepository.save(caso);
+        return obtenerCasoPorId(id);
+    }
+
     private CasoListResponse mapToListResponse(Caso caso) {
         Cita cita = caso.getCita();
         SolicitudAtencion sa = cita != null ? cita.getSolicitudAtencion() : null;
@@ -821,7 +837,8 @@ public class CasoService {
                 .tipoSolicitud(sa != null && sa.getTipoSolicitud() != null ? sa.getTipoSolicitud().getNombre() : null)
                 .unidadAdministrativa(unidadAdministrativaNombre)
                 .profesional(profesionalNombre)
-                .grupoAtencion(grupoAtencionService.calcular(caso))
+                .grupoAtencion(grupoAtencionService.etiqueta(caso))
+                .grupoAtencionManual(Boolean.TRUE.equals(caso.getGrupoAtencionManual()))
                 .tipoAsignacion(tipoAsignacionNombre)
                 .unidadAcademica(unidadAcademicaNombre)
                 .campus(campusNombre)

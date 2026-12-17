@@ -13,8 +13,8 @@ import java.util.Set;
  * sola descripción y quedan sin calcular hasta que negocio entregue la tabla de decisión. Ante cualquier dato
  * faltante o dudoso (egresado, contratista, «otro», entorno virtual) no se asigna grupo.
  *
- * <p>Se calcula al consultar, no se guarda: así cambia con el caso (VBG-09-03) y los casos anteriores quedan
- * clasificados cuando lleguen las reglas que faltan.</p>
+ * <p>El grupo se guarda en el caso (entero 1 a 6, nulo si está pendiente) y se recalcula cada vez que se guarda
+ * una pestaña, salvo que se haya asignado a mano mientras negocio entrega la tabla completa.</p>
  */
 @Service
 public class GrupoAtencionService {
@@ -27,6 +27,51 @@ public class GrupoAtencionService {
     private static final int FUERA = 4;
 
     private enum Vinculo { UNIVERSITARIO, EXTERNO, INDETERMINADO }
+
+    /** Grupos que existen en la matriz. */
+    public static final int GRUPO_MINIMO = 1;
+    public static final int GRUPO_MAXIMO = 6;
+
+    /**
+     * Guarda en el caso el grupo calculado, salvo que alguien lo haya asignado a mano. Nunca interrumpe el
+     * guardado del expediente: si el cálculo falla, el grupo queda pendiente (nulo).
+     */
+    public void refrescar(final Caso caso) {
+        if (Boolean.TRUE.equals(caso.getGrupoAtencionManual())) {
+            return;
+        }
+        try {
+            caso.setGrupoAtencionVbg(numero(calcular(caso)));
+        } catch (RuntimeException ex) {
+            caso.setGrupoAtencionVbg(null);
+        }
+    }
+
+    /** Asigna a mano un grupo del 1 al 6, o devuelve el caso al cálculo automático si {@code grupo} es nulo. */
+    public void asignarManual(final Caso caso, final Integer grupo) {
+        if (grupo == null) {
+            caso.setGrupoAtencionManual(Boolean.FALSE);
+            refrescar(caso);
+            return;
+        }
+        if (grupo < GRUPO_MINIMO || grupo > GRUPO_MAXIMO) {
+            throw new IllegalArgumentException("El grupo de atención debe estar entre 1 y 6.");
+        }
+        caso.setGrupoAtencionManual(Boolean.TRUE);
+        caso.setGrupoAtencionVbg(grupo);
+    }
+
+    /** Lo que se muestra: el guardado o, si el caso es anterior a esta columna, el calculado. */
+    public String etiqueta(final Caso caso) {
+        if (caso.getGrupoAtencionVbg() != null) {
+            return "Grupo " + caso.getGrupoAtencionVbg();
+        }
+        return Boolean.TRUE.equals(caso.getGrupoAtencionManual()) ? null : calcular(caso);
+    }
+
+    private static Integer numero(final String etiqueta) {
+        return etiqueta == null ? null : Integer.valueOf(etiqueta.substring("Grupo ".length()));
+    }
 
     /** «Grupo 3», «Grupo 5», «Grupo 6» o {@code null} si no se puede determinar. */
     public String calcular(final Caso caso) {

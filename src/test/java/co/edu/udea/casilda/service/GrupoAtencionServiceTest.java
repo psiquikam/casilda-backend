@@ -9,7 +9,10 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GrupoAtencionServiceTest {
 
@@ -36,6 +39,46 @@ class GrupoAtencionServiceTest {
         assertNull(servicio.calcular(caso(EGRESADO, EXTERNO, FUERA, true)));
         assertNull(servicio.calcular(caso(EXTERNO, ESTUDIANTE, VIRTUAL, false)));
         assertNull(servicio.calcular(new Caso()));
+    }
+
+    @Test
+    void guardaElGrupoCalculadoYDejaPendienteElQueNoSePuede() {
+        final Caso definido = caso(EXTERNO, EXTERNO, FUERA, false);
+        servicio.refrescar(definido);
+        assertEquals(3, definido.getGrupoAtencionVbg());
+        assertEquals("Grupo 3", servicio.etiqueta(definido));
+
+        final Caso pendiente = new Caso();
+        servicio.refrescar(pendiente);
+        assertNull(pendiente.getGrupoAtencionVbg());
+        assertNull(servicio.etiqueta(pendiente));
+    }
+
+    @Test
+    void laAsignacionManualNoLaSobrescribeElCalculo() {
+        final Caso caso = caso(EXTERNO, EXTERNO, FUERA, false);
+        servicio.asignarManual(caso, 4);
+        servicio.refrescar(caso);
+
+        assertEquals(4, caso.getGrupoAtencionVbg());
+        assertTrue(caso.getGrupoAtencionManual());
+        assertEquals("Grupo 4", servicio.etiqueta(caso));
+    }
+
+    @Test
+    void sinGrupoVuelveAlCalculoAutomatico() {
+        final Caso caso = caso(EXTERNO, EXTERNO, FUERA, false);
+        servicio.asignarManual(caso, 4);
+        servicio.asignarManual(caso, null);
+
+        assertFalse(caso.getGrupoAtencionManual());
+        assertEquals(3, caso.getGrupoAtencionVbg());
+    }
+
+    @Test
+    void rechazaGruposFueraDeRango() {
+        assertThrows(IllegalArgumentException.class, () -> servicio.asignarManual(new Caso(), 7));
+        assertThrows(IllegalArgumentException.class, () -> servicio.asignarManual(new Caso(), 0));
     }
 
     private static Caso caso(final int victima, final int agresor, final int lugar, final boolean misional) {
