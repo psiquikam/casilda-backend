@@ -91,6 +91,10 @@ public class ReporteCaso extends Auditable {
     @JoinColumn(name = "idrutaactivacion", nullable = false)
     private RutaActivacion rutaActivacion;
 
+    /** Texto de «¿Cuál?» cuando la ruta elegida es «Otra». */
+    @Column(name = "otra_ruta", length = 255)
+    private String otraRuta;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "estado_ruta", nullable = false, length = 10)
     private EstadoReporteRutaEnum estadoRuta = EstadoReporteRutaEnum.SOLICITADA;

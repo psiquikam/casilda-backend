@@ -861,6 +861,7 @@ public class MaestroService {
         return rutaActivacionRepository.findAll().stream()
             .filter(r -> Boolean.TRUE.equals(r.getActivo()))
             .filter(r -> !esRutaSoloDeEquipoAtencion(r.getCodigo()))
+            .filter(r -> !"NO_DECISION".equalsIgnoreCase(r.getCodigo()))
             .map(r -> new MaestroDTO(r.getId().longValue(), r.getCodigo(), r.getNombre()))
             .collect(Collectors.toList());
     }
