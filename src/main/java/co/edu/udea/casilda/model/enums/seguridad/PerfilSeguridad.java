@@ -10,9 +10,7 @@ public enum PerfilSeguridad implements CatalogoSeguridad {
     ANALISTA("Analista de riesgos"),
     COORDINACION("Coordinación de seguridad"),
     CENTRAL("Central de monitoreo"),
-    ADMIN("Administración"),
-    /** Solicitud que llegó sola desde «Reportar caso»; no es una sesión de SPyB. */
-    REPORTE("Reporte de «Reportar caso»");
+    ADMIN("Administración");
 
     private final String nombre;
 }
