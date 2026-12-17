@@ -50,6 +50,10 @@ public class ReporteCasoRequest {
     @NotNull(message = "La ruta de activación es obligatoria")
     private Integer rutaActivacionId;
 
+    /** Cuál ruta, solo cuando se elige «Otra». */
+    @Size(max = 255, message = "La otra ruta no puede exceder 255 caracteres")
+    private String otraRuta;
+
     private String tipoReportante;
 
     @Valid

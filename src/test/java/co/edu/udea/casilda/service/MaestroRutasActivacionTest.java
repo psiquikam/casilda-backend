@@ -26,6 +26,8 @@ class MaestroRutasActivacionTest {
     void elReporteNoOfreceLasRutasPropiasDeEquipoDeAtencionNiLasInactivas() {
         when(rutas.findAll()).thenReturn(List.of(
                 ruta(1, "UAD_3_4", "UAD 3 y 4", true),
+                ruta(9, "NO_DECISION", "No he tomado una decisión", true),
+                ruta(10, "NO_APLICA", "No aplica", true),
                 ruta(11, "OTRAS", "Otras", true),
                 ruta(12, "EA_FISCALIA", "Fiscalía General de la Nación", true),
                 ruta(17, "otras-rutas-internas", "Otra", true),
@@ -34,7 +36,7 @@ class MaestroRutasActivacionTest {
 
         List<MaestroDTO> resultado = service.obtenerRutasActivacion();
 
-        assertEquals(List.of("UAD_3_4", "OTRAS"), resultado.stream().map(MaestroDTO::getCodigo).toList());
+        assertEquals(List.of("UAD_3_4", "NO_APLICA", "OTRAS"), resultado.stream().map(MaestroDTO::getCodigo).toList());
     }
 
     private static RutaActivacion ruta(final int id, final String codigo, final String nombre, final boolean activo) {

@@ -108,6 +108,7 @@ public class ReporteCasoService {
         reporte.setLugarDetalleExterno(normalizar(request.getLugarDetalleExterno()));
         reporte.setDescripcionHechos(request.getDescripcionHechos().trim());
         reporte.setRutaActivacion(ruta);
+        reporte.setOtraRuta(textoDeOtraRuta(ruta, request.getOtraRuta()));
         reporte.setEstadoRuta(EstadoReporteRutaEnum.SOLICITADA);
         completarDatosAdicionales(reporte, request);
 
@@ -133,6 +134,17 @@ public class ReporteCasoService {
             archivosAlmacenados.forEach(evidenciaStorageService::eliminar);
             throw ex;
         }
+    }
+
+    /** «¿Cuál?» es obligatorio con la ruta «Otra» y se descarta con cualquier otra. */
+    String textoDeOtraRuta(final RutaActivacion ruta, final String texto) {
+        if (!"OTRAS".equalsIgnoreCase(ruta.getCodigo())) {
+            return null;
+        }
+        if (texto == null || texto.isBlank()) {
+            throw fieldError("otraRuta", "Indique cuál es la otra ruta");
+        }
+        return texto.trim();
     }
 
     private void validarRequest(final ReporteCasoRequest request) {
