@@ -3,8 +3,6 @@
 -- Se puede repetir sin efecto.
 BEGIN;
 
--- Solicitud que un reporte con datos completos radica en la Bandeja de reparto.
-ALTER TABLE reportecaso ADD COLUMN IF NOT EXISTS idsolicitud bigint REFERENCES solicitudatencion (id);
 
 SELECT setval(
     pg_get_serial_sequence('endpoint', 'id'),
