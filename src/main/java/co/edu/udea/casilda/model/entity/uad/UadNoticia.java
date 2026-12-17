@@ -107,6 +107,10 @@ public class UadNoticia extends Auditable {
     @JoinColumn(name = "idreportecaso")
     private ReporteCaso reporteCaso;
 
+    /** Registro de otro módulo que originó la noticia (p. ej. {@code EA-SOL-12}); evita repetirla. */
+    @Column(name = "referencia_origen", length = 40, unique = true, updatable = false)
+    private String referenciaOrigen;
+
     @Column(name = "descripcion_hechos", nullable = false, columnDefinition = "text")
     private String descripcionHechos;
 
