@@ -52,6 +52,9 @@ public class CasoListResponse {
     private String tipoAsignacion;
     /** Calculado; nulo mientras no se pueda determinar. */
     private String grupoAtencion;
+
+    /** Verdadero si el grupo lo asignó una persona y no el cálculo. */
+    private Boolean grupoAtencionManual;
     private String unidadAcademica;
     private String campus;
     private String identidadGenero;

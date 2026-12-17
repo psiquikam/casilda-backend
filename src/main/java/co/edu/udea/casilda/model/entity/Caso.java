@@ -29,6 +29,14 @@ public class Caso extends Auditable {
     @JoinColumn(name = "idcita", nullable = false)
     private Cita cita;
 
+    /** Grupo de atención 1 a 6 (matriz VBG §9); nulo mientras está pendiente de determinar. */
+    @Column(name = "grupoatencionvbg")
+    private Integer grupoAtencionVbg;
+
+    /** Verdadero si una persona lo asignó a mano: el cálculo automático deja de sobrescribirlo. */
+    @Column(name = "grupoatencionmanual")
+    private Boolean grupoAtencionManual = Boolean.FALSE;
+
     @Column(name = "codigo", nullable = false, unique = true, length = 50)
     private String codigo;
 
