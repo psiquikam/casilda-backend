@@ -52,6 +52,14 @@ public class ReporteCasoController {
                 .body(reportesRecibidosService.listar(completos, page, size));
     }
 
+    @PostMapping("/recibidos/{codigo}/solicitud")
+    @Operation(summary = "Convertir un reporte con datos completos en solicitud",
+            description = "Crea la solicitud directa en la Bandeja de reparto. **Requiere autenticación.**")
+    public ResponseEntity<java.util.Map<String, Long>> convertirEnSolicitud(@PathVariable final String codigo) {
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED)
+                .body(java.util.Map.of("solicitudId", reportesRecibidosService.convertirEnSolicitud(codigo)));
+    }
+
     @GetMapping("/mis-reportes")
     @Operation(summary = "Mis reportes",
             description = "Reportes que hizo la persona autenticada, del más reciente al más antiguo. **Requiere autenticación.**")
