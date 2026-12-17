@@ -18,6 +18,14 @@ public interface ReporteCasoRepository extends JpaRepository<ReporteCaso, Long> 
     Optional<ReporteCaso> findByCodigo(String codigo);
 
     /**
+     * El mismo reporte bloqueado hasta el final de la transacción, para que dos conversiones a solicitud a la vez
+     * no creen dos solicitudes.
+     */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select r from ReporteCaso r where r.codigo = :codigo")
+    Optional<ReporteCaso> bloquearPorCodigo(@org.springframework.data.repository.query.Param("codigo") String codigo);
+
+    /**
      * Comprueba si un código público ya está en uso.
      */
     boolean existsByCodigo(String codigo);

@@ -40,7 +40,7 @@ class ReportesRecibidosServiceTest {
         ReporteCaso reporte = completo();
         SolicitudAtencion solicitud = new SolicitudAtencion();
         solicitud.setId(9L);
-        when(reportes.findByCodigo("CAS-1")).thenReturn(Optional.of(reporte));
+        when(reportes.bloquearPorCodigo("CAS-1")).thenReturn(Optional.of(reporte));
         when(solicitudes.crearDesdeReporte(reporte)).thenReturn(solicitud);
 
         assertEquals(9L, servicio.convertirEnSolicitud("CAS-1"));
@@ -50,7 +50,7 @@ class ReportesRecibidosServiceTest {
 
     @Test
     void unReporteIncompletoNoSePuedeConvertir() {
-        when(reportes.findByCodigo("CAS-2")).thenReturn(Optional.of(new ReporteCaso()));
+        when(reportes.bloquearPorCodigo("CAS-2")).thenReturn(Optional.of(new ReporteCaso()));
 
         assertThrows(ConflictoEstadoException.class, () -> servicio.convertirEnSolicitud("CAS-2"));
         verify(solicitudes, never()).crearDesdeReporte(any());
@@ -58,7 +58,7 @@ class ReportesRecibidosServiceTest {
 
     @Test
     void unCodigoInexistenteNoSeEncuentra() {
-        when(reportes.findByCodigo("CAS-X")).thenReturn(Optional.empty());
+        when(reportes.bloquearPorCodigo("CAS-X")).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class, () -> servicio.convertirEnSolicitud("CAS-X"));
     }

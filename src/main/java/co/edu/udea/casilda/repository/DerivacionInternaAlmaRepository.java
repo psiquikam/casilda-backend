@@ -25,4 +25,6 @@ public interface DerivacionInternaAlmaRepository extends JpaRepository<Derivacio
     /** Bloquea la derivación para actualizarla. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<DerivacionInternaAlma> findWithLockById(Long id);
+
+    List<DerivacionInternaAlma> findTop200ByDestinoOrderByFechaRegistroDesc(String destino);
 }

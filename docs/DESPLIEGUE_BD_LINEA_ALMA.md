@@ -58,6 +58,7 @@ con la transacción.
 | 15 | `update_roles_catalogo_linea_alma.sql` | Roles `ALMA_APH`, `ALMA_PSICOLOGIA`, `ALMA_COORDINACION`, `EA_COORDINACION` y matriz de permisos vigente de `/alma/*`. Si crea `EA_COORDINACION`, también le da `POST /alma/remisiones-aph`: los pasos 1 y 3 solo conceden esa ruta a los roles que ya existen cuando corren | Todos los pasos anteriores que tocan permisos (1, 3, 4, 5, 7, 8) |
 | 16 | `update_ciclo_caso_psicologia.sql` | Seguimientos, cierre, PDF y agenda del caso; catálogo `motivos-cierre-psicologia` (provisional) y sus permisos | Pasos 4 y 15 |
 | 17 | `update_fase3_formulario_violeta.sql` | Fase 3: columnas `grupo` y `padre` de los catálogos, origen de las remisiones (`perfilorigen`, autor, `numerocontrol`, `entidadotra`), `registro` de los seguimientos, tabla `diagnosticoalma`, presunto agresor a cuatro campos, catálogos de la caracterización ampliada, violencias y evaluación (provisionales) y permisos de las rutas nuevas | Pasos 4, 5, 15 y 16 |
+| 18 | `update_permisos_derivaciones_recibidas_ea.sql` | Permiso de `GET /alma/derivaciones/internas/recibidas` (`ADMIN` y `EA_COORDINACION`) | Paso 15 |
 
 Notas:
 
