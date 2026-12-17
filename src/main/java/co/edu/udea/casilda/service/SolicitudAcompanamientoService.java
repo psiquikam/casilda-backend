@@ -62,6 +62,7 @@ public class SolicitudAcompanamientoService {
     private final AuditoriaCasoService auditoriaCasoService;
     private final SolicitudAtencionRepository solicitudAtencionRepository;
     private final EntityManager entityManager;
+    private final org.springframework.context.ApplicationEventPublisher eventos;
 
     // Repositorios auxiliares
     private final CorreoPersonaRepository correoPersonaRepository;
@@ -121,6 +122,7 @@ public class SolicitudAcompanamientoService {
         // Paso 3: Crear SolicitudAtencion
         SolicitudAtencion solicitud = crearSolicitudAtencion(remision, solicitante, request);
         camposSpyb.registrarOrigen(solicitud);
+        remitirAUadSiSePidio(solicitud.getId(), request.getAgresorRemitirUad());
 
         log.info("Solicitud creada exitosamente con ID: {}", solicitud.getId());
 
@@ -600,6 +602,14 @@ public class SolicitudAcompanamientoService {
         return guardada;
     }
 
+    /** La noticia de la UAD se crea después del commit, para que un fallo allí no pierda la solicitud. */
+    private void remitirAUadSiSePidio(Long solicitudId, String remitirUad) {
+        if (remitirUad != null && "si".equalsIgnoreCase(remitirUad.trim())) {
+            eventos.publishEvent(new co.edu.udea.casilda.service.uad.UadRadicacionService
+                    .SolicitudRemitidaUadEvent(solicitudId));
+        }
+    }
+
     private VinculoUdeA buscarVinculoUdea(Integer id) {
         return vinculoUdeARepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Vínculo con la universidad no encontrado con ID: " + id));
@@ -961,6 +971,7 @@ public class SolicitudAcompanamientoService {
                 req.getAgresorVinculoUdeaId(), req.getAgresorOtroVinculoUdea(),
                 req.getAgresorVinculoVictimaId(), req.getAgresorOtroVinculoVictima(),
                 req.getAgresorCorreo(), req.getAgresorRemitirUad());
+        remitirAUadSiSePidio(solicitud.getId(), req.getAgresorRemitirUad());
 
         if (req.getMedioSolicitudId() != null) {
             solicitud.setMedioSolicitud(medioSolicitudRepository.findById(req.getMedioSolicitudId())
