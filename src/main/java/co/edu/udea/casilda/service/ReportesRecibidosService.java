@@ -33,7 +33,7 @@ public class ReportesRecibidosService {
     public Page<ReporteRecibidoResponse> listar(final Boolean completos, final int page, final int size) {
         final Pageable pagina = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), TAMANO_MAXIMO),
                 Sort.by(Sort.Direction.DESC, "fechaRegistro"));
-        final Page<ReporteCaso> encontrados = completos == null ? reportes.findAll(pagina)
+        final Page<ReporteCaso> encontrados = completos == null ? reportes.findNoRemitidos(pagina)
                 : completos ? reportes.findConDatosCompletos(pagina) : reportes.findSinDatosCompletos(pagina);
         return encontrados.map(ReporteRecibidoResponse::desde);
     }

@@ -30,16 +30,24 @@ public interface ReporteCasoRepository extends JpaRepository<ReporteCaso, Long> 
      */
     boolean existsByCodigo(String codigo);
 
+    /** Todos los que no se remitieron a Línea Alma. */
+    @org.springframework.data.jpa.repository.Query(
+            "select r from ReporteCaso r where coalesce(r.remitidoLineaAlma, false) = false")
+    org.springframework.data.domain.Page<ReporteCaso> findNoRemitidos(
+            org.springframework.data.domain.Pageable pageable);
+
     /** Mismo criterio que {@code ReporteCaso#tieneDatosCompletos()}. */
     @org.springframework.data.jpa.repository.Query("""
-            select r from ReporteCaso r where r.tipoDocumento is not null and r.numeroDocumento is not null
+            select r from ReporteCaso r where coalesce(r.remitidoLineaAlma, false) = false and r.tipoDocumento is not null
+            and r.numeroDocumento is not null
             and r.victimaPrimerNombre is not null and r.victimaPrimerApellido is not null""")
     org.springframework.data.domain.Page<ReporteCaso> findConDatosCompletos(
             org.springframework.data.domain.Pageable pageable);
 
     @org.springframework.data.jpa.repository.Query("""
-            select r from ReporteCaso r where r.tipoDocumento is null or r.numeroDocumento is null
-            or r.victimaPrimerNombre is null or r.victimaPrimerApellido is null""")
+            select r from ReporteCaso r where coalesce(r.remitidoLineaAlma, false) = false and (r.tipoDocumento is null
+            or r.numeroDocumento is null
+            or r.victimaPrimerNombre is null or r.victimaPrimerApellido is null)""")
     org.springframework.data.domain.Page<ReporteCaso> findSinDatosCompletos(
             org.springframework.data.domain.Pageable pageable);
 

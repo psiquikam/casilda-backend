@@ -142,6 +142,10 @@ public class ReporteCaso extends Auditable {
                 && victimaPrimerNombre != null && victimaPrimerApellido != null;
     }
 
+    /** Verdadero si el reporte llegó a la bandeja de APH: entonces no se ofrece en «Reportes» de Equipo de Atención. */
+    @Column(name = "remitido_linea_alma")
+    private Boolean remitidoLineaAlma = Boolean.FALSE;
+
     @Column(name = "agresor_numero_documento", length = 20)
     private String agresorNumeroDocumento;
 
