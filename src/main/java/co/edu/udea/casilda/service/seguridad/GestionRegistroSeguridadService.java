@@ -59,7 +59,8 @@ public class GestionRegistroSeguridadService {
             EstadoRegistroSeguridad.EN_REVISION, EstadoRegistroSeguridad.PENDIENTE_VINCULACION);
     private static final Set<PerfilSeguridad> VEN_BANDEJA =
             EnumSet.of(PerfilSeguridad.ANALISTA, PerfilSeguridad.COORDINACION, PerfilSeguridad.ADMIN);
-    private static final Set<PerfilSeguridad> OBSERVAN = EnumSet.of(PerfilSeguridad.ANALISTA, PerfilSeguridad.CENTRAL);
+    private static final Set<PerfilSeguridad> OBSERVAN = EnumSet.of(PerfilSeguridad.ANALISTA, PerfilSeguridad.CENTRAL,
+            PerfilSeguridad.ADMIN);
     private static final Set<String> PESTANAS_BANDEJA = Set.of("NUEVOS", "REVISION", "PENDIENTE_VINCULACION", "CERRADOS", "TODOS");
 
     private final RegistroSeguridadService registros;
@@ -270,7 +271,7 @@ public class GestionRegistroSeguridadService {
     }
 
     private SeguridadUsuarioActual.Actor analista() {
-        return exigir(EnumSet.of(PerfilSeguridad.ANALISTA), "Solo el analista de riesgos toma esta decisión.");
+        return exigir(EnumSet.of(PerfilSeguridad.ANALISTA, PerfilSeguridad.ADMIN), "Solo el analista de riesgos toma esta decisión.");
     }
 
     private SeguridadUsuarioActual.Actor exigir(final Set<PerfilSeguridad> perfiles, final String mensaje) {

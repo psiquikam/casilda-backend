@@ -25,14 +25,14 @@ public class OrigenSolicitudSeguridadService {
     private final SeguridadUsuarioActual usuarioActual;
     private final HistorialSeguridadService historial;
 
-    /** {@code true} si la sesión es de SPyB: entonces aplican las reglas de la radicación desde Seguridad. */
-    public boolean esSesionSpyb() {
-        return usuarioActual.spyb().isPresent();
+    /** {@code true} si la radicación debe aplicar las reglas del formulario de Seguridad. */
+    public boolean esSesionSpyb(final boolean desdeSeguridad) {
+        return actor(desdeSeguridad).isPresent();
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<SolicitudSeguridad> registrar(final SolicitudAtencion solicitud) {
-        return usuarioActual.spyb().map(actor -> {
+    public Optional<SolicitudSeguridad> registrar(final SolicitudAtencion solicitud, final boolean desdeSeguridad) {
+        return actor(desdeSeguridad).map(actor -> {
             final SolicitudSeguridad datos = new SolicitudSeguridad();
             datos.setSolicitud(solicitud);
             datos.setRegistradaPor(actor.perfil());
@@ -43,6 +43,10 @@ public class OrigenSolicitudSeguridadService {
             log.info("Solicitud {} radicada desde SPyB", solicitud.getId());
             return guardada;
         });
+    }
+
+    private Optional<SeguridadUsuarioActual.Actor> actor(final boolean desdeSeguridad) {
+        return usuarioActual.spyb().or(() -> desdeSeguridad ? usuarioActual.admin() : Optional.empty());
     }
 
     @Transactional(readOnly = true)

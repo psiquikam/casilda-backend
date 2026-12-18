@@ -44,9 +44,10 @@ public class CamposSpybSolicitud {
     }
 
     /** Valida la radicación antes de crear nada. */
-    public void validarCreacion(final SolicitudAcompanamientoRequest req, final MedioSolicitud medio) {
+    public void validarCreacion(final SolicitudAcompanamientoRequest req, final MedioSolicitud medio,
+                                final boolean desdeSeguridad) {
         final Map<String, String> errores = new LinkedHashMap<>();
-        final boolean spyb = origen.esSesionSpyb();
+        final boolean spyb = origen.esSesionSpyb(desdeSeguridad);
         validarCanal(req.getCanalVirtual(), req.getContactoVirtualCorreo(), req.getContactoVirtualTelefono(),
                 esVirtual(medio), spyb, errores);
         final DatosRemitenteRequest remitente = req.getDatosRemitente();
@@ -123,8 +124,8 @@ public class CamposSpybSolicitud {
     }
 
     /** Si la sesión es SPyB, marca la solicitud como radicada desde Seguridad. */
-    public void registrarOrigen(final SolicitudAtencion solicitud) {
-        origen.registrar(solicitud);
+    public void registrarOrigen(final SolicitudAtencion solicitud, final boolean desdeSeguridad) {
+        origen.registrar(solicitud, desdeSeguridad);
     }
 
     /** Campos que solo van en el detalle (creación y {@code GET} por id), nunca en listados. */

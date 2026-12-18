@@ -108,7 +108,8 @@ public class SolicitudAcompanamientoService {
         TipoSolicitud.fromId(request.getTipoSolicitudId());
         MedioSolicitud medio = request.getMedioSolicitudId() == null ? null
                 : medioSolicitudRepository.findById(request.getMedioSolicitudId()).orElse(null);
-        camposSpyb.validarCreacion(request, medio);
+        final boolean desdeSeguridad = Boolean.TRUE.equals(request.getRadicadaDesdeSeguridad());
+        camposSpyb.validarCreacion(request, medio, desdeSeguridad);
 
         // Paso 1: Obtener/crear solicitante
         Persona solicitante = buscarOCrearPersona(request.getDatosSolicitante());
@@ -121,7 +122,7 @@ public class SolicitudAcompanamientoService {
 
         // Paso 3: Crear SolicitudAtencion
         SolicitudAtencion solicitud = crearSolicitudAtencion(remision, solicitante, request);
-        camposSpyb.registrarOrigen(solicitud);
+        camposSpyb.registrarOrigen(solicitud, desdeSeguridad);
         remitirAUadSiSePidio(solicitud.getId(), request.getAgresorRemitirUad());
 
         log.info("Solicitud creada exitosamente con ID: {}", solicitud.getId());
@@ -496,7 +497,7 @@ public class SolicitudAcompanamientoService {
         solicitud.setLugarOcurrencia(normalizarTextoOpcional(lugarOcurrencia));
         SolicitudAtencion guardada = solicitudAtencionRepository.save(solicitud);
         guardarPresuntoAgresor(guardada, agresorIdentificacion, agresorNombre, null, null, null, null, null, null);
-        camposSpyb.registrarOrigen(guardada);
+        camposSpyb.registrarOrigen(guardada, true);
         log.info("Solicitud {} radicada desde un registro de seguridad", guardada.getId());
         return guardada;
     }

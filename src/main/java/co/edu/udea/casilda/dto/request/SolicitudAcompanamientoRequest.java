@@ -32,6 +32,9 @@ public class SolicitudAcompanamientoRequest {
     @Pattern(regexp = "CORREO|WHATSAPP", message = "Indique si llegó por correo o por WhatsApp.")
     private String canalVirtual;
 
+    /** La envía el formulario de Seguridad; solo cambia algo cuando quien radica es ADMIN. */
+    private Boolean radicadaDesdeSeguridad;
+
     @Email(message = "Verifique que el correo tenga el formato nombre@dominio.com.")
     @Size(max = 150, message = "El correo no puede superar 150 caracteres.")
     private String contactoVirtualCorreo;
