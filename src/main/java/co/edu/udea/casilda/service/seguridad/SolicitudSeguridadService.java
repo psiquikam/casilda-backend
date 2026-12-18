@@ -41,7 +41,8 @@ import java.util.stream.Stream;
 public class SolicitudSeguridadService {
 
     private static final int MAX_PAGINA = 100;
-    private static final Set<PerfilSeguridad> PUEDEN_ASIGNAR = EnumSet.of(PerfilSeguridad.CENTRAL, PerfilSeguridad.ANALISTA);
+    private static final Set<PerfilSeguridad> PUEDEN_ASIGNAR = EnumSet.of(PerfilSeguridad.CENTRAL, PerfilSeguridad.ANALISTA,
+            PerfilSeguridad.ADMIN);
 
     private final SolicitudSeguridadRepository repository;
     private final SeguridadUsuarioActual usuarioActual;

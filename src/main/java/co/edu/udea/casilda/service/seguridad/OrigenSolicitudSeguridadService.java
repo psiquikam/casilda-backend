@@ -31,8 +31,9 @@ public class OrigenSolicitudSeguridadService {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public Optional<SolicitudSeguridad> registrar(final SolicitudAtencion solicitud) {
-        return usuarioActual.spyb().map(actor -> {
+    public Optional<SolicitudSeguridad> registrar(final SolicitudAtencion solicitud, final boolean desdeSeguridad) {
+        // ADMIN sin rol SPyB solo cuenta como Seguridad cuando radica desde ese módulo.
+        return usuarioActual.spyb().or(() -> desdeSeguridad ? usuarioActual.admin() : Optional.empty()).map(actor -> {
             final SolicitudSeguridad datos = new SolicitudSeguridad();
             datos.setSolicitud(solicitud);
             datos.setRegistradaPor(actor.perfil());

@@ -77,6 +77,15 @@ public class SeguridadUsuarioActual {
                 .map(perfil -> new Actor(auth.getName(), nombre(auth), perfil));
     }
 
+    /** Actor ADMIN, para lo que ADMIN hace dentro del módulo de Seguridad. */
+    public Optional<Actor> admin() {
+        final Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated() || !autoridades(auth).contains("ROLE_ADMIN")) {
+            return Optional.empty();
+        }
+        return Optional.of(new Actor(auth.getName(), nombre(auth), PerfilSeguridad.ADMIN));
+    }
+
     private static Authentication autenticacion() {
         final Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken) {

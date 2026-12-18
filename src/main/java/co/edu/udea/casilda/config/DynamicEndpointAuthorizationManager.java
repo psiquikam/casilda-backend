@@ -26,6 +26,7 @@ public class DynamicEndpointAuthorizationManager
         implements AuthorizationManager<RequestAuthorizationContext> {
 
     private static final String ROLE_PREFIX = "ROLE_";
+    private static final String ADMIN = ROLE_PREFIX + "ADMIN";
 
     private final EndpointRepository endpointRepository;
     private final EndpointRoleRepository endpointRoleRepository;
@@ -75,6 +76,11 @@ public class DynamicEndpointAuthorizationManager
         final boolean authenticated = authentication != null
                 && authentication.isAuthenticated()
                 && !(authentication instanceof AnonymousAuthenticationToken);
+        // Regla de negocio: ADMIN puede hacer todo, sin depender de la tabla endpoint/endpointrole.
+        if (authenticated && authentication.getAuthorities().stream()
+                .anyMatch(autoridad -> ADMIN.equals(autoridad.getAuthority()))) {
+            return new AuthorizationDecision(true);
+        }
         final List<Endpoint> endpoints = endpointRepository.findByActivoTrue().stream()
                 .filter(endpoint -> method.equalsIgnoreCase(endpoint.getHttpMethod())
                         || "ANY".equalsIgnoreCase(endpoint.getHttpMethod()))

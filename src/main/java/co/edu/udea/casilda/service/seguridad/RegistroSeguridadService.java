@@ -16,6 +16,7 @@ import co.edu.udea.casilda.model.entity.seguridad.ConsentimientoRutaVioleta;
 import co.edu.udea.casilda.model.entity.seguridad.EvidenciaRegistroSeguridad;
 import co.edu.udea.casilda.model.entity.seguridad.PersonaRegistroSeguridad;
 import co.edu.udea.casilda.model.entity.seguridad.RegistroSeguridad;
+import co.edu.udea.casilda.model.enums.seguridad.PerfilSeguridad;
 import co.edu.udea.casilda.model.enums.seguridad.AccionEventoSeguridad;
 import co.edu.udea.casilda.model.enums.seguridad.CanalRecepcionSeguridad;
 import co.edu.udea.casilda.model.enums.seguridad.EstadoRegistroSeguridad;
@@ -192,7 +193,7 @@ public class RegistroSeguridadService {
     public List<EvidenciaSeguridadResponse> adjuntar(final Long id, final List<MultipartFile> archivos) {
         final SeguridadUsuarioActual.Actor actor = usuarioActual.actual();
         final RegistroSeguridad registro = visible(id, actor);
-        if (!esCreador(registro, actor)) {
+        if (actor.perfil() != PerfilSeguridad.ADMIN && !esCreador(registro, actor)) {
             throw new AccesoDenegadoException("Solo quien hizo el registro puede adjuntar archivos.");
         }
         if (!ESTADOS_CON_ADJUNTOS.contains(registro.getEstado())) {

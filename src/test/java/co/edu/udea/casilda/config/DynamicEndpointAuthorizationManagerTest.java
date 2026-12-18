@@ -53,6 +53,23 @@ class DynamicEndpointAuthorizationManagerTest {
     }
 
     @Test
+    void adminAccedeSinFilasDePermisosYLosDemasRolesSiguenNecesitandolas() {
+        EndpointRepository endpoints = mock(EndpointRepository.class);
+        when(endpoints.findByActivoTrue()).thenReturn(List.of());
+        var manager = new DynamicEndpointAuthorizationManager(endpoints, mock(EndpointRoleRepository.class));
+        var contexto = new RequestAuthorizationContext(
+                new MockHttpServletRequest("PATCH", "/seguridad/solicitudes-acompanamiento/1/asignacion"));
+        var admin = new UsernamePasswordAuthenticationToken("admin", "x",
+                List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        var coordinador = new UsernamePasswordAuthenticationToken("coordinador", "x",
+                List.of(new SimpleGrantedAuthority("ROLE_COORDINADOR")));
+
+        assertTrue(manager.check(() -> admin, contexto).isGranted());
+        assertFalse(manager.check(() -> coordinador, contexto).isGranted());
+        assertFalse(manager.check(() -> null, contexto).isGranted());
+    }
+
+    @Test
     void ultimaCitaUsaPermisosDinamicosDeLaRutaSolicitada() {
         EndpointRepository endpoints = mock(EndpointRepository.class);
         EndpointRoleRepository roles = mock(EndpointRoleRepository.class);

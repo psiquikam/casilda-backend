@@ -252,8 +252,10 @@ public class BandejaPsicologiaService {
             throw novedadCerrada();
         }
         Usuario actor = atencionService.usuario(auth);
+        // ADMIN puede liberar una novedad que tomó otra persona, para retomarla.
         if (atencion.getTomadaPorPsicologia() == null
-                || !atencion.getTomadaPorPsicologia().getId().equals(actor.getId())) {
+                || (!RolesAlma.tiene(auth, RolesAlma.ADMIN)
+                        && !atencion.getTomadaPorPsicologia().getId().equals(actor.getId()))) {
             throw new AtencionAlmaException(HttpStatus.UNPROCESSABLE_ENTITY, "NOVEDAD_NO_TOMADA",
                             "Solo quien tomó la novedad puede liberarla.",
                             Map.of("tomadaPor", atencion.getTomadaPorPsicologia() == null
