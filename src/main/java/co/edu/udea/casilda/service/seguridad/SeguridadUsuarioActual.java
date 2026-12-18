@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 
 /**
  * Usuario SPyB en sesión. El perfil sale de los roles del token, nunca del cuerpo de la petición. Si tiene
- * varios roles SPyB se toma el de mayor alcance: analista, coordinación, Central y, por último, ADMIN.
+ * varios roles se toma el de mayor alcance: ADMIN, analista, coordinación y Central.
  */
 @Component
 @RequiredArgsConstructor
@@ -29,10 +29,10 @@ public class SeguridadUsuarioActual {
     private static final Map<String, PerfilSeguridad> ROLES = new LinkedHashMap<>();
 
     static {
+        ROLES.put("ROLE_ADMIN", PerfilSeguridad.ADMIN);
         ROLES.put("ROLE_SPB_ANALISTA", PerfilSeguridad.ANALISTA);
         ROLES.put("ROLE_SPB_COORDINACION", PerfilSeguridad.COORDINACION);
         ROLES.put("ROLE_SPB_CENTRAL", PerfilSeguridad.CENTRAL);
-        ROLES.put("ROLE_ADMIN", PerfilSeguridad.ADMIN);
     }
 
     private final UsuarioRepository usuarioRepository;
@@ -80,7 +80,8 @@ public class SeguridadUsuarioActual {
     /** Actor ADMIN, para lo que ADMIN hace dentro del módulo de Seguridad. */
     public Optional<Actor> admin() {
         final Authentication auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !auth.isAuthenticated() || !autoridades(auth).contains("ROLE_ADMIN")) {
+        if (auth == null || !auth.isAuthenticated() || auth instanceof AnonymousAuthenticationToken
+                || !autoridades(auth).contains("ROLE_ADMIN")) {
             return Optional.empty();
         }
         return Optional.of(new Actor(auth.getName(), nombre(auth), PerfilSeguridad.ADMIN));

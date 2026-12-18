@@ -44,9 +44,10 @@ public class CamposSpybSolicitud {
     }
 
     /** Valida la radicación antes de crear nada. */
-    public void validarCreacion(final SolicitudAcompanamientoRequest req, final MedioSolicitud medio) {
+    public void validarCreacion(final SolicitudAcompanamientoRequest req, final MedioSolicitud medio,
+                                final boolean desdeSeguridad) {
         final Map<String, String> errores = new LinkedHashMap<>();
-        final boolean spyb = origen.esSesionSpyb();
+        final boolean spyb = origen.esSesionSpyb(desdeSeguridad);
         validarCanal(req.getCanalVirtual(), req.getContactoVirtualCorreo(), req.getContactoVirtualTelefono(),
                 esVirtual(medio), spyb, errores);
         final DatosRemitenteRequest remitente = req.getDatosRemitente();

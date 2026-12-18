@@ -136,6 +136,23 @@ class SeguridadSolicitudIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    void adminRadicaComoSeguridadConLasMismasReglasDelFormulario() throws Exception {
+        mockMvc.perform(post("/solicitudes/acompanamiento").contentType(APPLICATION_JSON)
+                        .header("Authorization", bearer(ADMIN))
+                        .content(solicitud("2000000008", 1, 2, ", \"radicadaDesdeSeguridad\": true")))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.validationErrors.canalVirtual")
+                        .value("Indique si llegó por correo o por WhatsApp."));
+
+        final long id = radicar(ADMIN, solicitud("2000000008", 1, 2,
+                ", \"radicadaDesdeSeguridad\": true" + VIRTUAL_WHATSAPP));
+        mockMvc.perform(get("/solicitudes/acompanamiento/{id}", id).header("Authorization", bearer(ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.origen").value("SPYB"))
+                .andExpect(jsonPath("$.registradaPor").value("ADMIN"));
+    }
+
+    @Test
     void elEquipoDeAtencionSigueRadicandoSinLosCamposNuevosYElPutConservaElCanal() throws Exception {
         final String remitenteConCargo = ", \"datosRemitente\": { \"primerNombre\": \"Funcionario\", \"primerApellido\": \"Ficticio\","
                 + " \"tipoDocumentoId\": 1, \"numeroDocumento\": \"71000003\", \"cargoId\": 1, \"campusId\": 1,"
